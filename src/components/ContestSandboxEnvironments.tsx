@@ -16,10 +16,15 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
-  Wrench,
+  QrCode,
+  Mic,
+  ClipboardCheck,
+  MessageCircle,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import { chatWithAdvisor } from '../services/geminiService';
+import { buildPublicWhatsappUrl } from '../constants/futuraConfig';
 import { cn } from '../lib/utils';
 
 type ContestEnvId = 'docuscan' | 'vigia' | 'cenit' | 'assetguard';
@@ -57,6 +62,89 @@ async function computeSha256Hex(buffer: ArrayBuffer): Promise<string> {
     acc = Math.imul(acc, 16777619);
   }
   return (acc >>> 0).toString(16).padStart(8, '0').repeat(8);
+}
+
+interface AppPromoConfig {
+  image: string;
+  tag: string;
+  title: string;
+  summary: string;
+  steps: string[];
+  ctaText: string;
+  whatsappMsg: string;
+  light?: boolean;
+}
+
+function AppCommercialBanner({ cfg }: { cfg: AppPromoConfig }) {
+  return (
+    <div
+      className={cn(
+        'w-full rounded-xl border overflow-hidden grid grid-cols-1 md:grid-cols-[240px_1fr] items-stretch',
+        cfg.light
+          ? 'bg-white border-[#d5dee9] text-[#09152b]'
+          : 'bg-black/45 border-white/10 text-slate-200'
+      )}
+    >
+      <div className="relative bg-black min-h-[130px] overflow-hidden">
+        <img
+          src={cfg.image}
+          alt={cfg.title}
+          className="w-full h-full object-cover"
+          loading="lazy"
+        />
+      </div>
+      <div className="p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              className={cn(
+                'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border',
+                cfg.light
+                  ? 'bg-[#edf1f6] border-[#d5dee9] text-[#1858a8]'
+                  : 'bg-white/5 border-white/15 text-amber-300'
+              )}
+            >
+              {cfg.tag}
+            </span>
+            <span className={cn('text-[11px] font-medium', cfg.light ? 'text-[#0d7a57]' : 'text-emerald-300')}>
+              Despliegue en 14 Días
+            </span>
+          </div>
+          <div className={cn('text-xs sm:text-sm font-bold', cfg.light ? 'text-[#09152b]' : 'text-white')}>
+            {cfg.title}
+          </div>
+          <p className={cn('text-[11px] sm:text-xs leading-relaxed', cfg.light ? 'text-[#51627c]' : 'text-slate-300')}>
+            {cfg.summary}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-current/10">
+          <div className="flex flex-wrap gap-1.5">
+            {cfg.steps.map((s) => (
+              <span
+                key={s}
+                className={cn(
+                  'px-2 py-0.5 rounded-md text-[10px] font-medium',
+                  cfg.light ? 'bg-[#edf1f6] text-[#09152b]' : 'bg-white/[0.06] text-slate-200'
+                )}
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+          <a
+            href={buildPublicWhatsappUrl(cfg.whatsappMsg)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-[11px] inline-flex items-center gap-1.5 shrink-0"
+          >
+            <MessageCircle className="w-3 h-3" />
+            <span>{cfg.ctaText}</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ============================================================================
@@ -487,6 +575,21 @@ function DocuscanContestEnv({ profile }: { profile?: UserProfile }) {
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </button>
         </form>
+
+        <div className="w-full mt-5">
+          <AppCommercialBanner
+            cfg={{
+              image: '/hackathon-demos/promo-docuscan.png',
+              tag: '4.° Lugar · Centinela Documental',
+              title: 'DOCUSCAN: Auditoría Documental Sin Fugas de Datos',
+              summary:
+                'Valida facturas, reposos médicos y comprobantes en segundos detectando alteraciones y protegiendo datos sensibles antes de consultar a la IA.',
+              steps: ['1. Sube PDF/Foto', '2. Anonimiza PII + OCR', '3. Dictamen + SHA-256'],
+              ctaText: 'Implementar DOCUSCAN',
+              whatsappMsg: 'Hola FUTURA 👋 Quiero implementar DOCUSCAN en mi empresa en 14 días.',
+            }}
+          />
+        </div>
       </div>
     </div>
   );
@@ -850,6 +953,21 @@ function VigiaVialContestEnv() {
           </div>
         </div>
       </div>
+
+      <div className="px-4 pb-4">
+        <AppCommercialBanner
+          cfg={{
+            image: '/hackathon-demos/promo-vigia.png',
+            tag: '11.° Lugar · Desarrollo IA',
+            title: 'VIGÍA VIAL IA: Visión Computacional sobre Cámaras Urbanas',
+            summary:
+              'Convierte cámaras RTSP/HTTP existentes en auditores automáticos de tráfico e infracciones sin reemplazar tu infraestructura actual.',
+            steps: ['1. Enlaza Cámara RTSP', '2. Detección YOLO + Tracking', '3. Alertas & CSV Forense'],
+            ctaText: 'Cotizar VIGÍA VIAL',
+            whatsappMsg: 'Hola FUTURA 👋 Deseo probar e implementar VIGÍA VIAL IA en nuestras cámaras.',
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -1066,60 +1184,453 @@ function CenitContestEnv({ profile }: { profile?: UserProfile }) {
             ))}
           </div>
         </div>
+
+        <AppCommercialBanner
+          cfg={{
+            image: '/hackathon-demos/promo-cenit.png',
+            tag: 'Desarrollo IA · Normativa',
+            title: 'CENIT 2.0: Respuestas Legales y Operativas con Anclaje Exacto',
+            summary:
+              'Consulta leyes, reglamentos y manuales internos con citas verificables de artículo, cifrado AES-256-GCM y cero alucinaciones.',
+            steps: ['1. Indexa Reglamentos', '2. Consulta por Rol', '3. Cita Exacta Auditada'],
+            ctaText: 'Solicitar CENIT 2.0',
+            whatsappMsg: 'Hola FUTURA 👋 Queremos desplegar CENIT 2.0 sobre nuestro corpus normativo.',
+            light: true,
+          }}
+        />
       </div>
     </div>
   );
 }
 
 // ============================================================================
-// 4. ASSETGUARD SHA + SPE TESTER
+// 4. ASSETGUARD SHA · INSPECCIÓN INDUSTRIAL CON IMÁGENES DE PRUEBA + SHA-256
 // ============================================================================
+interface AssetGuardSampleAsset {
+  id: string;
+  code: string;
+  qrCode: string;
+  name: string;
+  location: string;
+  image: string;
+  norm: string;
+  defaultNote: string;
+  voiceNote: string;
+  risk: 'CRÍTICO' | 'MEDIO' | 'ÓPTIMO';
+  ramMatrix: string;
+  orderCode: string;
+  actionPlan: string;
+}
+
+const ASSETGUARD_SAMPLE_ASSETS: AssetGuardSampleAsset[] = [
+  {
+    id: 'bomba',
+    code: 'BMP-CT-402',
+    qrCode: 'QR-AG-BMP402-O24',
+    name: 'Bomba Centrífuga de Inyección',
+    location: 'Patio de Almacenamiento · Pozo O-24',
+    image: '/hackathon-demos/assetguard-test-bomba.png',
+    norm: 'COVENIN 2260 / API 610',
+    defaultNote: 'Fuga visible en sello mecánico primario con goteo de hidrocarburo y manómetro a 82°C.',
+    voiceNote: 'Nota de campo: "Se observa goteo constante en el sello mecánico debajo del manómetro y aumento térmico."',
+    risk: 'CRÍTICO',
+    ramMatrix: 'ROJO · Nivel 4 (Parada Programada Inmediata)',
+    orderCode: 'OT-2026-0842',
+    actionPlan: 'Aislar válvula de succión, drenar cámara de sello y reemplazar sello mecánico primario.',
+  },
+  {
+    id: 'valvula',
+    code: 'VLV-ESD-600',
+    qrCode: 'QR-AG-VLV600-ST',
+    name: 'Válvula de Corte Emergencia ESD 6"',
+    location: 'Manifold Principal · Estación San Tomé',
+    image: '/hackathon-demos/assetguard-test-valvula.png',
+    norm: 'COVENIN / OSHA 1910.119',
+    defaultNote: 'Válvula inspeccionada sin fugas externas, bridas calibradas a 140 Nm y manómetro en zona verde segura.',
+    voiceNote: 'Nota de campo: "Prueba de cierre rápido en 2.4s exitosa, cuerpo y bridas libres de corrosión."',
+    risk: 'ÓPTIMO',
+    ramMatrix: 'VERDE · Nivel 1 (Operación Segura Certificada)',
+    orderCode: 'CERT-2026-1104',
+    actionPlan: 'Mantener ciclo preventivo trimestral. Registrar trazabilidad limpia en bitácora SHA.',
+  },
+  {
+    id: 'generador',
+    code: 'GEN-CAT-550',
+    qrCode: 'QR-AG-GEN550-P14',
+    name: 'Generador Diésel 550 kVA',
+    location: 'Taladro PDV-14 · Área de Fuerza',
+    image: '/hackathon-demos/assetguard-test-generador.png',
+    norm: 'NFPA 110 / COVENIN 1040',
+    defaultNote: 'Humedad de diésel en manguera de retorno cerca del escape y etiqueta de extintor adyacente vencida.',
+    voiceNote: 'Nota de campo: "Condición preventiva en manguera de retorno y recarga requerida en extintor PQS rojo."',
+    risk: 'MEDIO',
+    ramMatrix: 'AMARILLO · Nivel 2 (Corrección < 48 Horas)',
+    orderCode: 'OT-2026-0859',
+    actionPlan: 'Sustituir manguera de retorno de combustible y reemplazar extintor PQS de 20 lb por unidad vigente.',
+  },
+  {
+    id: 'tablero',
+    code: 'CCM-04-B2',
+    qrCode: 'QR-AG-CCM04-S2',
+    name: 'Tablero Eléctrico CCM-04',
+    location: 'Subestación Sala de Control B2',
+    image: '/hackathon-demos/assetguard-test-tablero.png',
+    norm: 'NFPA 70E / FONDONORMA 200',
+    defaultNote: 'Decoloración térmica visible en barraje superior derecho y conector de breaker con falso contacto.',
+    voiceNote: 'Nota de campo: "Punto caliente detectado en bornera superior del bloque derecho del gabinete CCM."',
+    risk: 'CRÍTICO',
+    ramMatrix: 'ROJO · Nivel 4 (Riesgo Arco Eléctrico / Corto)',
+    orderCode: 'OT-2026-0871',
+    actionPlan: 'Desenergizar circuito bajo protocolo LOTO, reapretar torque en barras de cobre y verificar con termografía.',
+  },
+];
+
 function AssetGuardContestEnv() {
-  const [note, setNote] = useState('Fuga visible en sello mecánico bomba BMP-CT-402 a 82°C en estación.');
-  const [result, setResult] = useState(
-    'Severidad RAM: CRÍTICA (Nivel Rojo · COVENIN 2260 / OSHA 1910)\n' +
-      'Orden generada: OT-2026-0842 · Parada programada + reemplazo sello primario.\n' +
-      'Huella SHA: ag-sha-7f4e91a03b2c'
-  );
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const [selectedAsset, setSelectedAsset] = useState<AssetGuardSampleAsset>(ASSETGUARD_SAMPLE_ASSETS[0]);
+  const [channel, setChannel] = useState<'foto' | 'qr' | 'voz' | 'checklist'>('foto');
+  const [customPhotoUrl, setCustomPhotoUrl] = useState<string | null>(null);
+  const [customPhotoName, setCustomPhotoName] = useState<string | null>(null);
+  const [note, setNote] = useState(ASSETGUARD_SAMPLE_ASSETS[0].defaultNote);
+  const [copiedSha, setCopiedSha] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
+  const [evalResult, setEvalResult] = useState<{
+    risk: 'CRÍTICO' | 'MEDIO' | 'ÓPTIMO';
+    ramMatrix: string;
+    orderCode: string;
+    actionPlan: string;
+    shaHash: string;
+    timestamp: string;
+  }>({
+    risk: ASSETGUARD_SAMPLE_ASSETS[0].risk,
+    ramMatrix: ASSETGUARD_SAMPLE_ASSETS[0].ramMatrix,
+    orderCode: ASSETGUARD_SAMPLE_ASSETS[0].orderCode,
+    actionPlan: ASSETGUARD_SAMPLE_ASSETS[0].actionPlan,
+    shaHash: '7f4e91a03b2c88d1e4f092c7a560b31d8e94f20a1c7d3b659e80a1f2c3d4e501',
+    timestamp: 'Registro Verificado',
+  });
+
+  const handleSelectSample = async (asset: AssetGuardSampleAsset) => {
+    setSelectedAsset(asset);
+    setCustomPhotoUrl(null);
+    setCustomPhotoName(null);
+    const nextNote = channel === 'voz' ? asset.voiceNote : asset.defaultNote;
+    setNote(nextNote);
+    const buf = new TextEncoder().encode(`${asset.code}|${nextNote}|${asset.norm}`).buffer;
+    const shaHash = await computeSha256Hex(buf);
+    setEvalResult({
+      risk: asset.risk,
+      ramMatrix: asset.ramMatrix,
+      orderCode: asset.orderCode,
+      actionPlan: asset.actionPlan,
+      shaHash,
+      timestamp: new Date().toLocaleTimeString(),
+    });
+  };
+
+  const handleChannelChange = (nextChannel: 'foto' | 'qr' | 'voz' | 'checklist') => {
+    setChannel(nextChannel);
+    if (!customPhotoUrl) {
+      if (nextChannel === 'voz') setNote(selectedAsset.voiceNote);
+      else if (nextChannel === 'qr') setNote(`Escaneo QR ${selectedAsset.qrCode} (${selectedAsset.code}): ${selectedAsset.defaultNote}`);
+      else if (nextChannel === 'checklist') setNote(`Checklist ${selectedAsset.norm} · Equipo ${selectedAsset.code}: ${selectedAsset.defaultNote}`);
+      else setNote(selectedAsset.defaultNote);
+    }
+  };
+
+  const handleUploadPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setCustomPhotoUrl(url);
+    setCustomPhotoName(file.name);
+    setChannel('foto');
+    const customNote = `Inspección visual de imagen cargada "${file.name}" (${(file.size / 1024).toFixed(1)} KB) para evaluación RAM.`;
+    setNote(customNote);
+    const buf = await file.arrayBuffer();
+    const shaHash = await computeSha256Hex(buf);
+    setEvalResult({
+      risk: /fuga|roto|corro|chispa|fuego|alerta/i.test(file.name) ? 'CRÍTICO' : 'MEDIO',
+      ramMatrix: 'EVALUACIÓN FOTO LOCAL · Matriz RAM COVENIN/OSHA',
+      orderCode: `OT-2026-${Math.floor(1000 + Math.random() * 8999)}`,
+      actionPlan: 'Evidencia fotográfica sellada criptográficamente en navegador y lista para validación de supervisor.',
+      shaHash,
+      timestamp: new Date().toLocaleTimeString(),
+    });
+  };
+
+  const handleEvaluate = async () => {
+    if (!note.trim() || evaluating) return;
+    setEvaluating(true);
+    try {
+      const lower = note.toLowerCase();
+      const isCrit = /fuga|82|incendio|chispa|emergencia|corto|arco|decolor|goteo/.test(lower);
+      const isOpt = /optimo|óptimo|verde|sin fugas|exitosa|calibrada|conforme/.test(lower) && !isCrit;
+      const risk: 'CRÍTICO' | 'MEDIO' | 'ÓPTIMO' = isCrit ? 'CRÍTICO' : isOpt ? 'ÓPTIMO' : 'MEDIO';
+      const buf = new TextEncoder().encode(`${selectedAsset.code}|${channel}|${note}`).buffer;
+      const shaHash = await computeSha256Hex(buf);
+
+      setEvalResult({
+        risk,
+        ramMatrix:
+          risk === 'CRÍTICO'
+            ? 'ROJO · Nivel 4 (Parada Programada / Acción Inmediata)'
+            : risk === 'ÓPTIMO'
+            ? 'VERDE · Nivel 1 (Activo Conforme COVENIN / OSHA)'
+            : 'AMARILLO · Nivel 2 (Mantenimiento Preventivo < 48h)',
+        orderCode: risk === 'ÓPTIMO' ? 'CERT-2026-OK' : `OT-2026-${selectedAsset.code}`,
+        actionPlan:
+          risk === 'CRÍTICO'
+            ? 'Emitir Orden de Trabajo prioritaria, bloquear zona y ejecutar corrección de sello/aislamiento.'
+            : risk === 'ÓPTIMO'
+            ? 'Continuar operación normal y archivar acta firmada en historial.'
+            : 'Programar cuadrilla de mantenimiento preventivo y verificar en 48 horas.',
+        shaHash,
+        timestamp: new Date().toLocaleTimeString(),
+      });
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
+  const handleDownloadActa = () => {
+    const content = [
+      'ACTA DIGITAL CERTIFICADA — FUTURA AssetGuard™ SHA',
+      `Fecha/Hora: ${new Date().toISOString()}`,
+      `Activo: ${customPhotoName || `${selectedAsset.code} — ${selectedAsset.name}`}`,
+      `Ubicación: ${selectedAsset.location}`,
+      `Canal de Inspección: ${channel.toUpperCase()}`,
+      `Normativa: ${selectedAsset.norm}`,
+      `Severidad RAM: ${evalResult.risk} (${evalResult.ramMatrix})`,
+      `Orden / Registro: ${evalResult.orderCode}`,
+      `Observación: ${note}`,
+      `Plan de Acción: ${evalResult.actionPlan}`,
+      `Huella Criptográfica SHA-256: ${evalResult.shaHash}`,
+    ].join('\n');
+
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Acta_AssetGuard_${selectedAsset.code}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const activeImageSrc = customPhotoUrl || selectedAsset.image;
 
   return (
-    <div className="w-full min-w-0 rounded-2xl bg-[#0a0f1c] border border-amber-400/25 p-4 sm:p-5 space-y-3 text-slate-200">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-        <div className="flex items-center gap-2">
-          <Wrench className="w-4 h-4 text-amber-400" />
-          <span className="text-xs sm:text-sm font-bold text-white">FUTURA AssetGuard™ SHA · Simulador Matriz RAM</span>
+    <div className="w-full min-w-0 rounded-2xl bg-[#0a0f1c] border border-amber-400/25 overflow-hidden text-slate-200">
+      {/* Header oficial con logo Ideogram recién creado */}
+      <div className="bg-[#070b15] border-b border-amber-400/20 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src="/hackathon-demos/logo-assetguard.png"
+            alt="Logo AssetGuard SHA"
+            className="w-11 h-11 rounded-xl object-cover border border-amber-400/40 shrink-0"
+          />
+          <div className="min-w-0">
+            <h2 className="text-xs sm:text-sm font-bold text-white truncate">
+              FUTURA AssetGuard™ SHA · Simulador Industrial RAM &amp; Visión
+            </h2>
+            <span className="text-[11px] text-amber-300/80 block truncate">
+              COVENIN / OSHA · Trazabilidad SHA-256 · Implementación en 14 Días
+            </span>
+          </div>
         </div>
-        <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-[10px] font-bold text-amber-300">
-          COVENIN / OSHA · 14 DÍAS
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => handleUploadPhoto(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            onClick={() => photoInputRef.current?.click()}
+            className="px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Subir foto propia</span>
+          </button>
+        </div>
       </div>
-      <textarea
-        rows={3}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-2 text-xs text-white"
-      />
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            const crit = /fuga|82|incendio|chispa|emergencia|presion|presión/i.test(note);
-            setResult(
-              `Hallazgo analizado: "${note}"\n` +
-                `Clasificación RAM: ${crit ? 'CRÍTICA (Prioridad 1 · Acción Inmediata)' : 'MEDIA (Mantenimiento Preventivo)'}\n` +
-                `Norma aplicada: COVENIN / OSHA Industrial\n` +
-                `Sello criptográfico AssetGuard™ SHA: ag-${Math.abs(note.length * 7919).toString(16)}f42a`
-            );
+
+      <div className="p-4 sm:p-5 space-y-4">
+        {/* Selector visual de activos e imágenes de prueba */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span className="font-semibold uppercase tracking-wider">1. Elige una imagen de prueba industrial (4 escenarios reales):</span>
+            <span className="text-amber-300 font-mono">{customPhotoName ? 'Foto Personalizada' : selectedAsset.qrCode}</span>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {ASSETGUARD_SAMPLE_ASSETS.map((asset) => {
+              const isSelected = !customPhotoUrl && selectedAsset.id === asset.id;
+              return (
+                <button
+                  key={asset.id}
+                  type="button"
+                  onClick={() => handleSelectSample(asset)}
+                  className={cn(
+                    'group text-left rounded-xl overflow-hidden border transition-all cursor-pointer bg-black/40',
+                    isSelected
+                      ? 'border-amber-400 ring-1 ring-amber-400/40'
+                      : 'border-white/10 hover:border-white/30'
+                  )}
+                >
+                  <div className="relative h-24 w-full bg-black overflow-hidden">
+                    <img src={asset.image} alt={asset.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    <span
+                      className={cn(
+                        'absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold border backdrop-blur-sm',
+                        asset.risk === 'CRÍTICO'
+                          ? 'bg-rose-500/85 text-white border-rose-300'
+                          : asset.risk === 'ÓPTIMO'
+                          ? 'bg-emerald-500/85 text-black border-emerald-200'
+                          : 'bg-amber-400/90 text-black border-amber-200'
+                      )}
+                    >
+                      {asset.risk}
+                    </span>
+                  </div>
+                  <div className="p-2">
+                    <div className="text-[11px] font-bold text-white truncate">{asset.code}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{asset.name}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Vista previa grande de la imagen + Panel de Canales y Evaluación */}
+        <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-4">
+          {/* Izquierda: Imagen inspeccionada visible */}
+          <div className="rounded-xl border border-white/10 bg-black/50 overflow-hidden flex flex-col">
+            <div className="px-3 py-2 bg-white/[0.03] border-b border-white/10 flex items-center justify-between text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                <ImageIcon className="w-3.5 h-3.5 text-amber-400" />
+                <span>{customPhotoName || `${selectedAsset.code} · ${selectedAsset.name}`}</span>
+              </span>
+              <span className="text-slate-400 font-mono">{selectedAsset.norm}</span>
+            </div>
+            <div className="relative bg-black flex-1 min-h-[210px] max-h-[270px] overflow-hidden">
+              <img src={activeImageSrc} alt={selectedAsset.name} className="w-full h-full object-cover" />
+              <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1.5 rounded-lg bg-black/75 backdrop-blur-sm border border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                <span className="text-slate-200">{customPhotoUrl ? 'Evidencia cargada por usuario' : selectedAsset.location}</span>
+                <span className="font-mono text-amber-300">SHA: {evalResult.shaHash.slice(0, 14)}...</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Derecha: Selector de modo + Nota + Resultado RAM */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'foto' as const, label: 'Foto + Visión', icon: Camera },
+                { id: 'qr' as const, label: 'Lectura QR', icon: QrCode },
+                { id: 'voz' as const, label: 'Nota de Voz', icon: Mic },
+                { id: 'checklist' as const, label: 'Checklist RAM', icon: ClipboardCheck },
+              ].map((m) => {
+                const MIcon = m.icon;
+                const active = channel === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleChannelChange(m.id)}
+                    className={cn(
+                      'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border cursor-pointer',
+                      active
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                        : 'bg-white/[0.03] border-white/10 text-slate-400 hover:text-white'
+                    )}
+                  >
+                    <MIcon className="w-3.5 h-3.5" />
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <textarea
+              rows={3}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+            />
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleEvaluate}
+                disabled={evaluating}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Evaluar Riesgo + Sello SHA</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadActa}
+                className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs text-white inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-amber-300" />
+                <span>Descargar Acta</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(evalResult.shaHash);
+                  setCopiedSha(true);
+                  setTimeout(() => setCopiedSha(false), 1500);
+                }}
+                className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs text-slate-300 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {copiedSha ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedSha ? 'SHA Copiado' : 'Copiar SHA'}</span>
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-black/60 border border-white/10 p-3 space-y-1.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    'px-2.5 py-0.5 rounded-full text-[10px] font-bold border',
+                    evalResult.risk === 'CRÍTICO'
+                      ? 'bg-rose-500/20 text-rose-300 border-rose-400/50'
+                      : evalResult.risk === 'ÓPTIMO'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                      : 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+                  )}
+                >
+                  {evalResult.ramMatrix}
+                </span>
+                <span className="font-mono text-[11px] text-slate-400">{evalResult.orderCode}</span>
+              </div>
+              <p className="text-slate-200 leading-relaxed">{evalResult.actionPlan}</p>
+              <div className="text-[10px] font-mono text-slate-400 truncate">
+                SHA-256: {evalResult.shaHash} · {evalResult.timestamp}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <AppCommercialBanner
+          cfg={{
+            image: '/hackathon-demos/promo-assetguard.png',
+            tag: 'Integridad Industrial · SHA',
+            title: 'AssetGuard™ SHA: Inspecciones en Campo con Cero Margen de Error',
+            summary:
+              'Unifica fotografía, código QR y reportes de voz bajo matriz RAM COVENIN/OSHA, generando órdenes de trabajo y sellado criptográfico SHA.',
+            steps: ['1. Foto / QR / Voz', '2. Clasificación RAM', '3. OT + Acta SHA-256'],
+            ctaText: 'Desplegar AssetGuard™',
+            whatsappMsg: 'Hola FUTURA 👋 Quiero implementar AssetGuard SHA para nuestras inspecciones.',
           }}
-          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>Evaluar Riesgo + Sello SHA</span>
-        </button>
+        />
       </div>
-      <pre className="bg-black/60 border border-white/10 rounded-xl p-3 text-xs text-slate-200 whitespace-pre-wrap font-mono">
-        {result}
-      </pre>
     </div>
   );
 }
@@ -1131,11 +1642,11 @@ export default function ContestSandboxEnvironments({ profile }: ContestSandboxEn
   const [activeEnv, setActiveEnv] = useState<ContestEnvId>('docuscan');
   const [expanded, setExpanded] = useState(false);
 
-  const envs: Array<{ id: ContestEnvId; title: string; subtitle: string; dot: string }> = [
-    { id: 'docuscan', title: 'DOCUSCAN', subtitle: '4.° Lugar Centinela', dot: 'bg-emerald-400' },
-    { id: 'vigia', title: 'VIGÍA VIAL', subtitle: 'Reto 1 · Desarrollo IA', dot: 'bg-orange-400' },
-    { id: 'cenit', title: 'CENIT 2.0', subtitle: 'Reto 3 · Normativa', dot: 'bg-sky-400' },
-    { id: 'assetguard', title: 'AssetGuard™ SHA', subtitle: 'Industrial RAM', dot: 'bg-amber-400' },
+  const envs: Array<{ id: ContestEnvId; title: string; subtitle: string; dot: string; logo: string }> = [
+    { id: 'docuscan', title: 'DOCUSCAN', subtitle: '4.° Lugar Centinela', dot: 'bg-emerald-400', logo: '/hackathon-demos/logo-docuscan.jpg' },
+    { id: 'vigia', title: 'VIGÍA VIAL', subtitle: 'Reto 1 · Desarrollo IA', dot: 'bg-orange-400', logo: '/hackathon-demos/logo-vigia.png' },
+    { id: 'cenit', title: 'CENIT 2.0', subtitle: 'Reto 3 · Normativa', dot: 'bg-sky-400', logo: '/hackathon-demos/logo-cenit.jpg' },
+    { id: 'assetguard', title: 'AssetGuard™ SHA', subtitle: 'Industrial RAM', dot: 'bg-amber-400', logo: '/hackathon-demos/logo-assetguard.png' },
   ];
 
   return (
@@ -1162,7 +1673,7 @@ export default function ContestSandboxEnvironments({ profile }: ContestSandboxEn
                     : 'bg-transparent border-white/10 text-slate-400 hover:text-white hover:bg-white/[0.04]'
                 )}
               >
-                <span className={cn('w-2 h-2 rounded-full', env.dot)} />
+                <img src={env.logo} alt={env.title} className="w-4 h-4 rounded object-cover" />
                 <span>{env.title}</span>
                 <span className="text-[10px] text-slate-400 hidden sm:inline">· {env.subtitle}</span>
               </button>

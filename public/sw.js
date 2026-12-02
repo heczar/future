@@ -1,5 +1,5 @@
 // Futura IA - Progressive Web App Service Worker (Network-First for HTML/Navigations)
-const CACHE_NAME = 'futura-pwa-v17';
+const CACHE_NAME = 'futura-pwa-v18';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
