@@ -13,8 +13,9 @@ import {
   Zap
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { collection, onSnapshot, doc, setDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
+import { logOperatorAction } from '../services/auditLogger';
 
 interface MessageItem {
   id: string;
@@ -221,6 +222,22 @@ export default function AdminSupportConsole() {
         messages: updatedMessages,
         updatedAt: serverTimestamp(),
       }, { merge: true });
+
+      // Audit Log for Owner Inspection
+      await logOperatorAction({
+        operatorEmail: auth.currentUser?.email || 'heczaroficial@gmail.com',
+        operatorName: auth.currentUser?.displayName || 'Soporte Futura',
+        operatorRole: auth.currentUser?.email === 'heczaroficial@gmail.com' ? 'Dueño Administrador' : 'Operador de Soporte',
+        actionType: 'SUPPORT_TICKET_REPLY',
+        targetUserId: selectedTicket.userId,
+        targetUserEmail: selectedTicket.userEmail,
+        targetUserName: selectedTicket.userName,
+        description: `Respondió al ticket de soporte de ${selectedTicket.userName || selectedTicket.userEmail}: "${finalReply.slice(0, 75)}..."`,
+        metadata: {
+          ticketId: selectedTicket.id,
+          replyText: finalReply
+        }
+      });
     } catch (err) {
       console.warn("[ADMIN SUPPORT] Error replying in Firestore (using Server API):", err);
     } finally {
@@ -248,6 +265,23 @@ export default function AdminSupportConsole() {
     try {
       const ticketRef = doc(db, 'support_tickets', selectedTicket.id);
       await setDoc(ticketRef, { status: newStatus }, { merge: true });
+
+      // Audit Log
+      await logOperatorAction({
+        operatorEmail: auth.currentUser?.email || 'heczaroficial@gmail.com',
+        operatorName: auth.currentUser?.displayName || 'Soporte Futura',
+        operatorRole: 'Operador de Soporte',
+        actionType: 'SUPPORT_TICKET_STATUS_CHANGE',
+        targetUserId: selectedTicket.userId,
+        targetUserEmail: selectedTicket.userEmail,
+        targetUserName: selectedTicket.userName,
+        description: `Cambió el estado del ticket de ${selectedTicket.userName || selectedTicket.userEmail} a "${newStatus.toUpperCase()}"`,
+        metadata: {
+          ticketId: selectedTicket.id,
+          statusBefore: selectedTicket.status,
+          statusAfter: newStatus
+        }
+      });
     } catch (err) {
       console.warn("Error cambiando estado:", err);
     }

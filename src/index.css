@@ -1,8 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Montserrat:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@300;400;500;600;700&family=Syne:wght@400;600;700;800&family=Bebas+Neue&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: "Outfit", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   
@@ -24,7 +24,7 @@
 }
 
 .glass-panel {
-  @apply bg-surface-800/75 backdrop-blur-md border border-white/5;
+  @apply bg-surface-800/80 md:backdrop-blur-md border border-white/5;
 }
 
 .gradient-text {
@@ -87,8 +87,8 @@
 html, body {
   margin: 0;
   padding: 0;
-  min-height: 100vh;
-  width: 100vw;
+  min-height: 100dvh;
+  width: 100%;
   overflow-x: hidden;
   overflow-y: auto;
   background-color: #050505;
@@ -98,16 +98,22 @@ html, body {
     linear-gradient(to right, rgba(255, 255, 255, 0.012) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.012) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 4rem 4rem, 4rem 4rem;
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+@media (min-width: 768px) {
+  html, body {
+    background-attachment: fixed;
+  }
+}
+
 #root {
-  min-height: 100vh;
-  width: 100vw;
+  min-height: 100dvh;
+  width: 100%;
   overflow-x: hidden;
   background-color: transparent;
+  transform: translateZ(0);
 }
 
 .overflow-y-auto {
@@ -115,7 +121,174 @@ html, body {
   scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: auto;
+  overscroll-behavior-y: contain;
 }
 
+/* Multicolor AI Generating Shimmer & Rainbow Glow */
+@keyframes rainbowGlow {
+  0% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg);
+    border-color: rgba(244, 63, 94, 0.85);
+    box-shadow: 0 0 50px rgba(244, 63, 94, 0.3), inset 0 0 35px rgba(244, 63, 94, 0.18);
+  }
+  25% {
+    border-color: rgba(168, 85, 247, 0.9);
+    box-shadow: 0 0 60px rgba(168, 85, 247, 0.35), inset 0 0 40px rgba(168, 85, 247, 0.22);
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: hue-rotate(180deg);
+    border-color: rgba(6, 182, 212, 0.9);
+    box-shadow: 0 0 65px rgba(6, 182, 212, 0.4), inset 0 0 45px rgba(6, 182, 212, 0.25);
+  }
+  75% {
+    border-color: rgba(16, 185, 129, 0.9);
+    box-shadow: 0 0 60px rgba(16, 185, 129, 0.35), inset 0 0 40px rgba(16, 185, 129, 0.22);
+  }
+  100% {
+    background-position: 0% 50%;
+    filter: hue-rotate(360deg);
+    border-color: rgba(244, 63, 94, 0.85);
+    box-shadow: 0 0 50px rgba(244, 63, 94, 0.3), inset 0 0 35px rgba(244, 63, 94, 0.18);
+  }
+}
+
+.ai-generating-canvas {
+  background: linear-gradient(135deg, #1c0d2b, #071e2c, #261b05, #05261f, #2b0b1c) !important;
+  background-size: 350% 350% !important;
+  animation: rainbowGlow 4s ease infinite !important;
+}
+
+@keyframes rainbowShimmer {
+  0% { transform: rotate(0deg) scale(1); opacity: 0.75; }
+  50% { transform: rotate(180deg) scale(1.2); opacity: 1; }
+  100% { transform: rotate(360deg) scale(1); opacity: 0.75; }
+}
+
+.ai-rainbow-aurora {
+  background: radial-gradient(circle at 50% 50%, rgba(244, 63, 94, 0.4), rgba(168, 85, 247, 0.4), rgba(6, 182, 212, 0.4), rgba(16, 185, 129, 0.3), transparent 75%);
+  animation: rainbowShimmer 5s linear infinite;
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 35s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Container-aware Studio & Hub Topbars (adapts when Sidebar opens and on phones) */
+.studio-topbar {
+  container-type: inline-size;
+  container-name: studio-topbar;
+}
+
+@container studio-topbar (max-width: 1240px) {
+  .cq-wide-only {
+    display: none !important;
+  }
+}
+
+@container studio-topbar (max-width: 1060px) {
+  .cq-desktop-label {
+    display: none !important;
+  }
+}
+
+@container studio-topbar (max-width: 820px) {
+  .cq-tablet-only {
+    display: none !important;
+  }
+}
+
+@container studio-topbar (max-width: 540px) {
+  .cq-phone-hide {
+    display: none !important;
+  }
+}
+
+@container studio-topbar (min-width: 541px) {
+  .cq-phone-only {
+    display: none !important;
+  }
+}
+
+.hub-header-cq {
+  container-type: inline-size;
+  container-name: hub-header;
+}
+
+.hub-header-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+@container hub-header (min-width: 980px) {
+  .hub-header-main {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+}
+
+.hub-phases-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@container hub-header (min-width: 440px) {
+  .hub-phases-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container hub-header (min-width: 700px) {
+  .hub-phases-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container hub-header (min-width: 940px) {
+  .hub-phases-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.app-sec-header {
+  container-type: inline-size;
+  container-name: app-sec-header;
+}
+
+.app-sec-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+@container app-sec-header (max-width: 880px) {
+  .app-sec-verse-slot {
+    order: 3;
+    flex-basis: 100%;
+    width: 100%;
+    margin-inline: 0 !important;
+  }
+}
 

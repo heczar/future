@@ -9,14 +9,16 @@ import {
   CheckCircle2, 
   MessageSquare, 
   Loader2, 
-  Sparkles,
-  Clock,
-  ChevronRight
+  Sparkles, 
+  Clock, 
+  ChevronRight,
+  Mail
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { db, auth } from '../lib/firebase';
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { UserProfile } from '../types';
+import EmailComposerModal from './EmailComposerModal';
 
 interface MessageItem {
   id: string;
@@ -65,6 +67,7 @@ export default function SupportHub({ profile }: SupportHubProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>('duda');
   const [isSending, setIsSending] = useState(false);
   const [loadingTicket, setLoadingTicket] = useState(true);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const prevMsgCountRef = useRef(0);
 
@@ -305,6 +308,42 @@ export default function SupportHub({ profile }: SupportHubProps) {
               ))}
             </div>
           </div>
+
+          {/* Official Email Contact Card */}
+          <div className="bg-surface-950/80 border border-brand-primary/30 rounded-3xl p-5 space-y-3 backdrop-blur-xl shadow-lg">
+            <div className="flex items-center gap-2 text-brand-primary">
+              <Mail className="w-4 h-4" />
+              <h4 className="text-[11px] font-mono font-bold uppercase tracking-wider">Correo Oficial de Soporte</h4>
+            </div>
+            <p className="text-xs text-slate-300">
+              Para atención personalizada, facturación o requerimientos formales:
+            </p>
+            
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEmailModalOpen(true)}
+                className="w-full p-3 bg-gradient-to-r from-brand-primary to-indigo-600 hover:from-brand-primary/90 hover:to-indigo-500 text-white rounded-xl text-xs font-mono font-bold text-center transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Mail className="w-4 h-4" />
+                Escribir / Abrir en Gmail
+              </button>
+              
+              <div className="p-2.5 bg-black/40 border border-white/10 rounded-xl flex items-center justify-between">
+                <span className="text-[11px] font-mono text-slate-400 truncate">futuremarketingconsult@gmail.com</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText('futuremarketingconsult@gmail.com');
+                    alert('¡Correo copiado al portapapeles!');
+                  }}
+                  className="text-[10px] font-mono text-brand-primary hover:underline ml-2 shrink-0 cursor-pointer font-bold"
+                >
+                  Copiar
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Right Column: Interactive Support Chat */}
@@ -324,70 +363,71 @@ export default function SupportHub({ profile }: SupportHubProps) {
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 bg-brand-primary/20 border border-brand-primary/30 text-brand-primary font-mono text-[9px] font-bold rounded-full">
-                      En Atención
+                      En Línea
                     </span>
                   )}
                 </h3>
-                <p className="text-[10px] font-mono text-slate-400">
-                  {userEmail} • {ticket?.messages?.length || 0} mensajes
+                <p className="text-xs text-slate-400">
+                  {userEmail} • {userName}
                 </p>
               </div>
             </div>
 
-            {ticket?.unreadByUser && (
-              <span className="px-3 py-1 bg-red-500/20 border border-red-500/30 text-red-400 font-mono text-[10px] font-bold rounded-full animate-pulse">
-                Respuesta Nueva de Admin
-              </span>
-            )}
+            <div className="flex items-center gap-2 text-xs font-mono text-slate-400">
+              <Clock className="w-3.5 h-3.5 text-brand-primary" />
+              <span>Respuesta Inmediata</span>
+            </div>
           </div>
 
-          {/* Messages Body */}
-          <div ref={chatContainerRef} className="flex-1 p-6 overflow-y-auto space-y-4 text-left scrollbar-thin">
+          {/* Messages Container */}
+          <div 
+            ref={chatContainerRef}
+            className="flex-1 p-6 overflow-y-auto space-y-4 custom-scrollbar bg-black/20"
+          >
             {loadingTicket ? (
-              <div className="h-full flex flex-col items-center justify-center text-slate-500 space-y-3">
-                <Loader2 className="w-8 h-8 animate-spin text-brand-primary" />
+              <div className="h-full flex flex-col items-center justify-center gap-3 text-slate-500">
+                <Loader2 className="w-6 h-6 animate-spin text-brand-primary" />
                 <p className="text-xs font-mono">Conectando con el canal de soporte...</p>
               </div>
-            ) : !ticket || ticket.messages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center p-8 space-y-4">
-                <div className="w-16 h-16 rounded-3xl bg-brand-primary/10 border border-brand-primary/20 flex items-center justify-center text-brand-primary">
-                  <MessageSquare className="w-8 h-8" />
+            ) : !ticket || ticket.messages?.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center gap-4 text-center p-6">
+                <div className="w-14 h-14 rounded-3xl bg-brand-primary/10 border border-brand-primary/20 flex items-center justify-center text-brand-primary">
+                  <MessageSquare className="w-7 h-7" />
                 </div>
-                <div className="max-w-sm space-y-1">
+                <div className="space-y-1 max-w-sm">
                   <h4 className="text-sm font-bold text-white">¿En qué podemos ayudarte hoy?</h4>
                   <p className="text-xs text-slate-400">
-                    Escribe tu mensaje a continuación. Te responderemos directamente en esta misma pantalla.
+                    Envía un mensaje o selecciona una consulta rápida para iniciar la conversación con nuestro equipo.
                   </p>
                 </div>
               </div>
             ) : (
               ticket.messages.map((msg) => {
-                const isAdmin = msg.sender === 'admin';
+                const isMe = msg.sender === 'user';
                 return (
                   <motion.div
                     key={msg.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`flex flex-col ${isAdmin ? 'items-start' : 'items-end'}`}
+                    className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                   >
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                        {isAdmin ? '🛡️ Administrador FUTURE' : userName}
+                    <div className="flex items-center gap-2 mb-1 px-1">
+                      <span className="text-[10px] font-mono font-bold text-slate-400">
+                        {isMe ? 'Tú' : '⭐ Administrador Principal'}
                       </span>
-                      <span className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
+                      <span className="text-[9px] text-slate-600 font-mono">
                         {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
 
                     <div
-                      className={`max-w-[85%] p-4 rounded-2xl text-xs sm:text-sm leading-relaxed ${
-                        isAdmin
-                          ? 'bg-gradient-to-r from-brand-primary/20 to-purple-600/20 border border-brand-primary/30 text-white rounded-tl-sm shadow-md'
-                          : 'bg-white/10 border border-white/10 text-white rounded-tr-sm shadow-md'
+                      className={`max-w-[85%] sm:max-w-[70%] p-4 rounded-2xl text-xs sm:text-sm leading-relaxed text-left ${
+                        isMe
+                          ? 'bg-brand-primary text-white rounded-tr-sm shadow-md shadow-brand-primary/10'
+                          : 'bg-white/10 text-slate-200 rounded-tl-sm border border-white/10'
                       }`}
                     >
-                      <p className="whitespace-pre-wrap font-sans">{msg.text}</p>
+                      <p className="whitespace-pre-wrap">{msg.text}</p>
                     </div>
                   </motion.div>
                 );
@@ -395,7 +435,7 @@ export default function SupportHub({ profile }: SupportHubProps) {
             )}
           </div>
 
-          {/* Chat Footer / Input */}
+          {/* Input Footer */}
           <div className="p-4 bg-white/[0.02] border-t border-white/10">
             <form
               onSubmit={(e) => {
@@ -429,6 +469,13 @@ export default function SupportHub({ profile }: SupportHubProps) {
           </div>
         </div>
       </div>
+
+      {/* Email Composer Modal */}
+      <EmailComposerModal
+        isOpen={emailModalOpen}
+        onClose={() => setEmailModalOpen(false)}
+        defaultSubject="Consulta desde Centro de Soporte FUTURA"
+      />
     </div>
   );
 }

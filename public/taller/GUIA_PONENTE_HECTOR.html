@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GUÍA DEL PONENTE — Héctor Salazar [TS FOOD 2026]</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Space+Grotesk:wght@500;700;900&family=JetBrains+Mono:wght@400;700&display=swap');
+
+  :root {
+    --pink: #ff007f;
+    --gold: #f59e0b;
+    --green: #10b981;
+    --cyan: #06b6d4;
+    --blue: #3b82f6;
+    --dark: #05070d;
+    --card: #0b101c;
+    --border: #1a2336;
+    --text: #e2e8f0;
+    --muted: #8492a6;
+    --red: #ef4444;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--dark);
+    color: var(--text);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    line-height: 1.7;
+    font-size: 14px;
+  }
+
+  .header {
+    background: linear-gradient(135deg, #10050d, #140817);
+    border-bottom: 3px solid var(--pink);
+    padding: 30px 40px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .header h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 26px;
+    color: white;
+  }
+
+  .confidential {
+    background: var(--red);
+    color: white;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    padding: 8px 18px;
+    border-radius: 8px;
+  }
+
+  .overview-bar {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 40px;
+    display: flex;
+    gap: 36px;
+    align-items: center;
+  }
+
+  .ov-item {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ov-label {
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+
+  .ov-value {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 15px;
+    color: var(--pink);
+    font-weight: 800;
+    margin-top: 2px;
+  }
+
+  .page { max-width: 960px; margin: 0 auto; padding: 40px 30px; }
+
+  /* TIMELINE BLOCKS */
+  .timeline-block {
+    display: flex;
+    gap: 0;
+    margin-bottom: 30px;
+    position: relative;
+  }
+
+  .time-col {
+    width: 90px;
+    flex-shrink: 0;
+    text-align: right;
+    padding-right: 20px;
+    padding-top: 14px;
+  }
+
+  .time-badge {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--pink);
+    font-weight: 700;
+  }
+
+  .timeline-line {
+    width: 2px;
+    background: var(--border);
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .timeline-line::before {
+    content: '';
+    position: absolute;
+    top: 18px;
+    left: -5px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--pink);
+  }
+
+  .content-col {
+    flex: 1;
+    padding-left: 24px;
+    padding-bottom: 24px;
+  }
+
+  .block-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 16px;
+    font-weight: 800;
+    color: white;
+    margin-bottom: 8px;
+    padding-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .script-box {
+    background: rgba(255,0,127,0.06);
+    border-left: 3px solid var(--pink);
+    border-radius: 0 12px 12px 0;
+    padding: 16px 20px;
+    margin: 12px 0;
+    font-style: italic;
+    color: #cbd5e1;
+    font-size: 14px;
+  }
+
+  .script-box::before {
+    content: '🎤 SCRIPT EN VIVO: ';
+    font-style: normal;
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--pink);
+    letter-spacing: 1px;
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  .action-box {
+    background: rgba(245,158,11,0.08);
+    border: 1px solid rgba(245,158,11,0.3);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin: 10px 0;
+    color: #fbbf24;
+    font-size: 13px;
+  }
+
+  .action-box::before {
+    content: '⚡ ACCIÓN TÁCTICA: ';
+    font-weight: 800;
+    font-size: 10px;
+    letter-spacing: 1px;
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .lead-box {
+    background: rgba(6,182,212,0.08);
+    border: 1px solid rgba(6,182,212,0.3);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin: 10px 0;
+    color: #67e8f9;
+    font-size: 13px;
+  }
+
+  .lead-box::before {
+    content: '🤖 POSICIONAMIENTO FUTURA COMO LÍDER: ';
+    font-weight: 800;
+    font-size: 10px;
+    letter-spacing: 1px;
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .sec-div {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 36px 0;
+  }
+
+  .sec-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 19px;
+    color: var(--pink);
+    margin-bottom: 20px;
+    border-bottom: 2px solid rgba(255,0,127,0.3);
+    padding-bottom: 8px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>🎤 GUÍA MAESTRA DEL PONENTE</h1>
+    <p style="color:var(--muted); font-size:13px;">Héctor Salazar · Taller SPE & FUTURA · TS FOOD Barcelona</p>
+  </div>
+  <div class="confidential">USO ESTRICTAMENTE INTERNO</div>
+</div>
+
+<div class="overview-bar">
+  <div class="ov-item">
+    <span class="ov-label">FECHA</span>
+    <span class="ov-value">JUEVES 26 NOV 2026</span>
+  </div>
+  <div class="ov-item">
+    <span class="ov-label">DURACIÓN</span>
+    <span class="ov-value">4 HORAS (3:00 - 7:00 PM)</span>
+  </div>
+  <div class="ov-item">
+    <span class="ov-label">SEDE</span>
+    <span class="ov-value">TS FOOD · BCN</span>
+  </div>
+  <div class="ov-item">
+    <span class="ov-label">EXTENSIBLE</span>
+    <span class="ov-value">$40 DIAGNÓSTICO VIP</span>
+  </div>
+  <div class="ov-item">
+    <span class="ov-label">BASE</span>
+    <span class="ov-value">$20 / ASISTENTE</span>
+  </div>
+</div>
+
+<div class="page">
+
+  <!-- BLOQUE 1: 3:00 - 4:00 PM -->
+  <div class="sec-title">🕒 BLOQUE 1 (3:00 PM - 4:00 PM) — APERTURA, FUTURA Y PILARES I & II</div>
+
+  <div class="timeline-block">
+    <div class="time-col"><div class="time-badge">3:00 PM</div></div>
+    <div class="timeline-line"></div>
+    <div class="content-col">
+      <div class="block-title">🔥 Apertura, Mención a Patrocinadores & TS FOOD</div>
+      <div class="script-box">
+        "Buenas tardes a todos los empresarios, comerciantes y creadores presentes aquí en TS FOOD. Bienvenidos al evento de transformación digital más importante de la zona metropolitana.
+        Antes de empezar, un aplauso para la casa que nos recibe hoy: TS FOOD, y a nuestros aliados y patrocinadores oficiales que hacen posible este despliegue de desarrollo tecnológico..."
+      </div>
+      <div class="action-box">
+        Nombrar de viva voz a los patrocinadores (Sponsor Oro y Master) presentes y proyectar sus logos en la pantalla central de TS FOOD.
+      </div>
+    </div>
+  </div>
+
+  <div class="timeline-block">
+    <div class="time-col"><div class="time-badge">3:15 PM</div></div>
+    <div class="timeline-line"></div>
+    <div class="content-col">
+      <div class="block-title">🤖 FUTURA: El Eje Tecnológico Líder</div>
+      <div class="lead-box">
+        Posiciona a FUTURA como la solución definitiva para negocios que están cansados de depender de agencias lentas o costos fijos gigantescos.
+      </div>
+      <div class="script-box">
+        "El marketing tradicional murió. Las empresas no necesitan más teoría; necesitan un motor tecnológico integral. Hoy FUTURA es el líder que asume el diseño, los textos persuasivos, el teleprompter y la estructura de campañas, todo en una sola plataforma disponible 24/7."
+      </div>
+    </div>
+  </div>
+
+  <div class="timeline-block">
+    <div class="time-col"><div class="time-badge">3:30 PM</div></div>
+    <div class="timeline-line"></div>
+    <div class="content-col">
+      <div class="block-title">⬠ Pilar I (Diagnóstico) & Pilar II (Arquitectura de Marca)</div>
+      <div class="script-box">
+        "Pilar I: Diagnóstico Estratégico. Antes de gastar un solo dólar en pauta, debemos saber con precisión matemática a quién le hablamos y cuál es su dolor.
+        Pilar II: Arquitectura de Marca. Tu identidad no es un logo; es la propuesta de valor irresistible que te hace el único en tu categoría."
+      </div>
+      <div class="action-box">
+        Elegir un negocio asistente del público (ej. tienda local, restaurante o clínica) y hacer el ejercicio de Diagnóstico en la pizarra.
+      </div>
+    </div>
+  </div>
+
+  <hr class="sec-div">
+
+  <!-- BLOQUE 2: 4:00 - 5:00 PM -->
+  <div class="sec-title">🎨 BLOQUE 2 (4:00 PM - 5:00 PM) — PRODUCCIÓN EN VIVO CON FUTURA & DISTRIBUCIÓN</div>
+
+  <div class="timeline-block">
+    <div class="time-col"><div class="time-badge">4:00 PM</div></div>
+    <div class="timeline-line"></div>
+    <div class="content-col">
+      <div class="block-title">💻 Demostración en Vivo: Estudio Creativo FUTURA</div>
+      <div class="action-box">
+        Conectar laptop al proyector. Abrir FUTURA. Tomar el caso del negocio diagnosticado en el bloque anterior y generar un anuncio completo en menos de 60 segundos ante los ojos del público.
+      </div>
+      <div class="script-box">
+        "Miren la pantalla. Lo que a un diseñador tradicional le tomaba 3 días de ida y vuelta, FUTURA lo acaba de renderizar con calidad publicitaria de vanguardia en 30 segundos. Cada asistente hoy tiene 1 render de muestra para comprobarlo."
+      </div>
+    </div>
+  </div>
+
+  <div class="timeline-block">
+    <div class="time-col"><div class="time-badge">4:35 PM</div></div>
+    <div class="timeline-line"></div>
+    <div class="content-col">
+      <div class="block-title">📡 Pilar IV: Ejecución, Distribución y Algoritmos 2026</div>
+      <div class="script-box">
+        "El contenido sin distribución es invisible. Los algoritmos de Instagram y TikTok hoy no premian la cantidad tonta; premian el tiempo de retención y la capacidad de que la gente guarde y comparta tu publicación..."
+      </div>
+    </div>
+  </div>
+
+  <hr class="sec-div">
+
+  <!-- BLOQUE 3: 5:00 - 6:00 PM -->
+  <div class="sec-title">💰 BLOQUE 3 (5:00 PM - 6:00 PM) — CONVERSIÓN, DESARROLLO WEB & MODELO POR CONSUMO</div>
+
+  <div class="timeline-block">
+    <div class="time-col"><div class="time-badge">5:00 PM</div></div>
+    <div class="timeline-line"></div>
+    <div class="content-col">
+      <div class="block-title">🌐 Desarrollo Web e Investigación de Mercado para Emprendedores</div>
+      <div class="script-box">
+        "Tu web es tu activo más valioso. Si Instagram se cae mañana, ¿dónde quedan tus clientes? Aprenderemos cómo estructurar una landing page de alta conversión conectada a WhatsApp y Binance Pay."
+      </div>
+    </div>
+  </div>
+
+  <div class="timeline-block">
+    <div class="time-col"><div class="time-badge">5:30 PM</div></div>
+    <div class="timeline-line"></div>
+    <div class="content-col">
+      <div class="block-title">💎 Lanzamiento del Modelo por Consumo & Extensible de Diagnóstico</div>
+      <div class="action-box">
+        Presentar los packs de fichas ($5, $15, $30) y lanzar la oferta del <strong>Extensible de Diagnóstico ($40 USD)</strong>.
+      </div>
+      <div class="script-box">
+        "En FUTURA no hay suscripciones abusivas. Se paga por consumo. Compras fichas desde $5 y nunca vencen.
+        Y para los que quieran que revisemos su negocio en privado, de forma quirúrgica 1 a 1, hoy abrimos el cupo del Extensible de Diagnóstico Personalizado por solo $40 USD."
+      </div>
+    </div>
+  </div>
+
+  <hr class="sec-div">
+
+  <!-- BLOQUE 4: 6:00 - 7:00 PM -->
+  <div class="sec-title">🤝 BLOQUE 4 (6:00 PM - 7:00 PM) — CO-WORKING & ASESORÍA PERSONALIZADA EN VIVO</div>
+
+  <div class="timeline-block">
+    <div class="time-col"><div class="time-badge">6:00 PM</div></div>
+    <div class="timeline-line"></div>
+    <div class="content-col">
+      <div class="block-title">👥 Rondas de Asesoría 1 a 1 en TS FOOD</div>
+      <div class="script-box">
+        "Arranca la hora de Co-working. No se vayan con dudas. Vamos mesa por mesa. Traigan su problema específico: si es copy, si es diseño, si es pauta o si es web, hoy sale resuelto."
+      </div>
+      <div class="action-box">
+        Recorrer las mesas de TS FOOD. Ayudar a los asistentes a loguearse en FUTURA y probar su render gratuito. Cerrar las ventas de packs y agendar los Diagnósticos Extensibles para los días posteriores.
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

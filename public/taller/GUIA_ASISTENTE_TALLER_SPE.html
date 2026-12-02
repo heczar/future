@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guía del Asistente — Taller SPE & Ecosistema FUTURA | TS FOOD</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@500;700;900&family=JetBrains+Mono:wght@400;700&display=swap');
+
+  :root {
+    --pink: #ff007f;
+    --magenta: #e91e8c;
+    --purple: #8b5cf6;
+    --cyan: #06b6d4;
+    --dark: #04060a;
+    --card: #0b0f1a;
+    --border: #1a2336;
+    --text: #e2e8f0;
+    --muted: #8492a6;
+    --gold: #f59e0b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--dark);
+    color: var(--text);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    line-height: 1.7;
+    font-size: 15px;
+  }
+
+  /* COVER PAGE */
+  .cover {
+    min-height: 95vh;
+    background: radial-gradient(circle at 80% 20%, rgba(255,0,127,0.18) 0%, transparent 50%),
+                radial-gradient(circle at 20% 80%, rgba(139,92,246,0.18) 0%, transparent 50%),
+                #070a12;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 40px;
+    position: relative;
+    border-bottom: 2px solid var(--border);
+    page-break-after: always;
+  }
+
+  .cover-badge {
+    background: linear-gradient(135deg, var(--pink), var(--purple));
+    color: white;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    padding: 8px 26px;
+    border-radius: 100px;
+    margin-bottom: 28px;
+    text-transform: uppercase;
+  }
+
+  .cover-logo {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 64px;
+    font-weight: 900;
+    letter-spacing: -2px;
+    background: linear-gradient(135deg, #fff 10%, #ff007f 60%, #c026d3 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+
+  .cover-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--cyan);
+    letter-spacing: 4px;
+    margin-bottom: 40px;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+
+  .cover-title-box {
+    border: 1px solid rgba(255,0,127,0.35);
+    background: rgba(255,0,127,0.05);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    padding: 36px 50px;
+    text-align: center;
+    max-width: 720px;
+    margin-bottom: 40px;
+  }
+
+  .cover-title-box h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 26px;
+    font-weight: 800;
+    color: white;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+
+  .cover-title-box .spe {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 46px;
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--pink), var(--gold));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    display: block;
+    margin: 4px 0;
+  }
+
+  .cover-title-box p {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .cover-info {
+    display: flex;
+    gap: 30px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    padding: 16px 30px;
+    border-radius: 16px;
+  }
+
+  .cover-info-item {
+    text-align: center;
+  }
+
+  .cover-info-item .label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--pink);
+    text-transform: uppercase;
+    font-weight: 800;
+    display: block;
+    margin-bottom: 3px;
+  }
+
+  .cover-info-item .value {
+    font-weight: 800;
+    color: white;
+    font-size: 15px;
+    font-family: 'Space Grotesk', sans-serif;
+  }
+
+  .sep { width: 1px; background: var(--border); }
+
+  /* CONTENT WRAPPER */
+  .page {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 60px 30px;
+  }
+
+  .section {
+    margin-bottom: 50px;
+    page-break-inside: avoid;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-num {
+    width: 44px; height: 44px;
+    background: linear-gradient(135deg, var(--pink), var(--purple));
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 900;
+    font-size: 17px;
+    color: white;
+    flex-shrink: 0;
+  }
+
+  .section-header h2 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 21px;
+    color: white;
+    font-weight: 800;
+  }
+
+  .section-header .sub {
+    font-size: 12px;
+    color: var(--pink);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: 700;
+    display: block;
+    margin-top: 2px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 26px;
+    margin-bottom: 20px;
+  }
+
+  .card.pink-border {
+    border-color: rgba(255,0,127,0.35);
+  }
+
+  .card h3 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 16px;
+    color: var(--pink);
+    letter-spacing: 0.5px;
+    margin-bottom: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .card p, .card li {
+    color: #cbd5e1;
+    font-size: 14px;
+    line-height: 1.8;
+  }
+
+  .card ul { list-style: none; }
+  .card ul li::before {
+    content: '▸ ';
+    color: var(--pink);
+    font-weight: 900;
+  }
+
+  /* PILLARS */
+  .pillar-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+
+  .pillar-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .pillar-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--pink), var(--purple));
+  }
+
+  .pillar-card.full { grid-column: span 2; }
+
+  .pillar-num {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 42px;
+    font-weight: 900;
+    color: rgba(255,0,127,0.12);
+    position: absolute;
+    top: 10px; right: 18px;
+    line-height: 1;
+  }
+
+  .pillar-tag {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--pink);
+    text-transform: uppercase;
+    font-weight: 800;
+    margin-bottom: 6px;
+  }
+
+  .pillar-name {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 16px;
+    font-weight: 800;
+    color: white;
+    margin-bottom: 10px;
+  }
+
+  .pillar-desc {
+    font-size: 13px;
+    color: #94a3b8;
+    line-height: 1.6;
+  }
+
+  .pillar-items {
+    margin-top: 10px;
+    list-style: none;
+  }
+
+  .pillar-items li {
+    font-size: 12.5px;
+    color: #cbd5e1;
+    padding: 3px 0;
+  }
+
+  .pillar-items li::before {
+    content: '→ ';
+    color: var(--pink);
+    font-weight: 800;
+  }
+
+  /* FUTURA INTEGRAL TECH LEAD */
+  .futura-lead-box {
+    background: linear-gradient(135deg, rgba(6,182,212,0.08), rgba(255,0,127,0.08));
+    border: 1px solid rgba(6,182,212,0.3);
+    border-radius: 20px;
+    padding: 30px;
+    margin-bottom: 24px;
+  }
+
+  .lead-badge {
+    background: rgba(6,182,212,0.15);
+    border: 1px solid var(--cyan);
+    color: #67e8f9;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 4px 12px;
+    border-radius: 100px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    display: inline-block;
+    margin-bottom: 12px;
+  }
+
+  /* EXTENSIBLE DIAGNOSTICO */
+  .extensible-card {
+    background: linear-gradient(135deg, rgba(245,158,11,0.09), rgba(255,0,127,0.08));
+    border: 1px solid rgba(245,158,11,0.35);
+    border-radius: 20px;
+    padding: 30px;
+    margin-top: 24px;
+  }
+
+  /* PRICING */
+  .pricing-row {
+    display: flex;
+    gap: 16px;
+    margin-top: 20px;
+  }
+
+  .price-card {
+    flex: 1;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 24px 18px;
+    text-align: center;
+  }
+
+  .price-card.featured {
+    border-color: var(--pink);
+    background: rgba(255,0,127,0.05);
+  }
+
+  .price-card .price-amount {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 32px;
+    font-weight: 900;
+    color: white;
+    margin: 8px 0;
+  }
+
+  /* FOOTER */
+  .footer {
+    text-align: center;
+    padding: 40px;
+    border-top: 1px solid var(--border);
+    margin-top: 60px;
+  }
+
+  .footer .brand {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 18px;
+    color: var(--pink);
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<div class="cover">
+  <div class="cover-badge">DOCUMENTO OFICIAL DEL ASISTENTE</div>
+
+  <div class="cover-logo">FUTURA</div>
+  <div class="cover-sub">DESARROLLO TECNOLÓGICO INTEGRAL</div>
+
+  <div class="cover-title-box">
+    <h1>Taller de Marketing & Transformación</h1>
+    <span class="spe">SPE</span>
+    <p>Sistema Pentagonal de Ejecución · Automatización · Algoritmos · IA</p>
+  </div>
+
+  <div class="cover-info">
+    <div class="cover-info-item">
+      <span class="label">📅 Fecha</span>
+      <span class="value">JUEVES 26 NOV 2026</span>
+    </div>
+    <div class="sep"></div>
+    <div class="cover-info-item">
+      <span class="label">🕒 Horario</span>
+      <span class="value">3:00 — 7:00 PM (4 HRS)</span>
+    </div>
+    <div class="sep"></div>
+    <div class="cover-info-item">
+      <span class="label">📍 Sede Confirmada</span>
+      <span class="value">TS FOOD · BCN</span>
+    </div>
+    <div class="sep"></div>
+    <div class="cover-info-item">
+      <span class="label">💎 Inversión</span>
+      <span class="value">$20 USD</span>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+  <!-- EJE CENTRAL: FUTURA LÍDER -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-num">00</div>
+      <div>
+        <h2>FUTURA: El Núcleo de Transformación Digital</h2>
+        <span class="sub">Líder del proceso integral para todos los asistentes</span>
+      </div>
+    </div>
+
+    <div class="futura-lead-box">
+      <span class="lead-badge">ARQUITECTURA DE VANGUARDIA</span>
+      <h3 style="font-family: 'Space Grotesk', sans-serif; font-size: 19px; color: #fff; margin-bottom: 12px;">
+        ¿Por qué FUTURA lidera este proceso?
+      </h3>
+      <p style="color: #cbd5e1; font-size: 14.5px; margin-bottom: 12px;">
+        La mayoría de los negocios quedan estancados entre aprender teoría y carecer de los recursos técnicos para ejecutarla. <strong>FUTURA</strong> resuelve esto de raíz siendo la plataforma inteligente que asume la producción, la estructuración de campañas y la cotización bajo demanda.
+      </p>
+      <ul style="list-style: none; color: #cbd5e1; font-size: 14px;">
+        <li style="padding: 4px 0;"><strong style="color:#67e8f9;">▸ Producción Gráfica con IA:</strong> Genera piezas publicitarias con estética de alta gama sin depender de tiempos muertos de diseño.</li>
+        <li style="padding: 4px 0;"><strong style="color:#67e8f9;">▸ Asesor de Campañas en el Hub:</strong> Te guía paso a paso para definir tu audiencia, presupuesto y formatos.</li>
+        <li style="padding: 4px 0;"><strong style="color:#67e8f9;">▸ Modelo por Consumo:</strong> Sin membresías forzadas. Pagas fichas exclusivamente cuando necesitas producir contenido.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- LOS 5 PILARES DEL SPE -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-num">⬠</div>
+      <div>
+        <h2>Los 5 Pilares del SPE</h2>
+        <span class="sub">Metodología Pentagonal de Ejecución</span>
+      </div>
+    </div>
+
+    <div class="pillar-grid">
+      <div class="pillar-card">
+        <div class="pillar-num">01</div>
+        <div class="pillar-tag">Pilar I</div>
+        <div class="pillar-name">DIAGNÓSTICO ESTRATÉGICO</div>
+        <div class="pillar-desc">Mapeo del mercado, definición matemática del cliente ideal (avatar) y análisis de competencia sin conjeturas.</div>
+        <ul class="pillar-items">
+          <li>Definición de dolor y deseo del comprador</li>
+          <li>Investigación de mercado acelerada por IA</li>
+          <li>Benchmark competitivo en el oriente del país</li>
+        </ul>
+      </div>
+
+      <div class="pillar-card">
+        <div class="pillar-num">02</div>
+        <div class="pillar-tag">Pilar II</div>
+        <div class="pillar-name">ARQUITECTURA DE MARCA</div>
+        <div class="pillar-desc">Construcción de la identidad visual, tono de voz y propuesta única de valor que te hace incomparable.</div>
+        <ul class="pillar-items">
+          <li>Fórmula de posicionamiento directo</li>
+          <li>Coherencia estética y jerarquía visual</li>
+          <li>Mensaje de alto impacto y credibilidad</li>
+        </ul>
+      </div>
+
+      <div class="pillar-card">
+        <div class="pillar-num">03</div>
+        <div class="pillar-tag">Pilar III</div>
+        <div class="pillar-name">PRODUCCIÓN DE CONTENIDO</div>
+        <div class="pillar-desc">Creación veloz y profesional de creatividades, copys y piezas audiovisuales impulsadas por FUTURA.</div>
+        <ul class="pillar-items">
+          <li>Generación de imágenes y portadas IA</li>
+          <li>Copywriting persuasivo y ganchos</li>
+          <li>Formatos de conversión (Carruseles, Reels)</li>
+        </ul>
+      </div>
+
+      <div class="pillar-card">
+        <div class="pillar-num">04</div>
+        <div class="pillar-tag">Pilar IV</div>
+        <div class="pillar-name">EJECUCIÓN Y DISTRIBUCIÓN</div>
+        <div class="pillar-desc">Uso táctico de algoritmos de Instagram y TikTok, programación y orquestación multicanal.</div>
+        <ul class="pillar-items">
+          <li>Métricas clave: Retención, Guardados y Shares</li>
+          <li>Estrategia de horarios y consistencia</li>
+          <li>Fundamentos de desarrollo web y landing pages</li>
+        </ul>
+      </div>
+
+      <div class="pillar-card full">
+        <div class="pillar-num">05</div>
+        <div class="pillar-tag">Pilar V — Motor de Negocio</div>
+        <div class="pillar-name">CONVERSIÓN Y ESCALABILIDAD</div>
+        <div class="pillar-desc">Funnels de cierre, seguimiento por WhatsApp y automatización con FUTURA para escalar sin saturar tus operaciones.</div>
+        <ul class="pillar-items">
+          <li>Cierre efectivo y manejo de objeciones</li>
+          <li>Fidelización y aumento de ticket promedio</li>
+          <li>Delegación de procesos a la tecnología de FUTURA</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- CRONOGRAMA DE 4 HORAS EN TS FOOD -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-num">🕒</div>
+      <div>
+        <h2>Estructura del Taller (4 Horas)</h2>
+        <span class="sub">3:00 PM a 7:00 PM en TS FOOD</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <ul style="list-style: none;">
+        <li style="padding: 10px 0; border-bottom: 1px solid var(--border);">
+          <strong style="color:var(--pink);">3:00 PM - 4:00 PM:</strong> <strong>Fase 1 — El Terreno Digital & Pilares I y II</strong><br>
+          <span style="color:var(--muted); font-size:13px;">Apertura, presentación del ecosistema FUTURA, cómo operan los algoritmos en 2026 y formulación del Diagnóstico y Arquitectura de Marca.</span>
+        </li>
+        <li style="padding: 10px 0; border-bottom: 1px solid var(--border);">
+          <strong style="color:var(--pink);">4:00 PM - 5:00 PM:</strong> <strong>Fase 2 — Demostración Práctica & Pilares III y IV</strong><br>
+          <span style="color:var(--muted); font-size:13px;">Producción en vivo con FUTURA AI frente a los asistentes, generación de contenido con casos reales y estrategia de distribución web/redes.</span>
+        </li>
+        <li style="padding: 10px 0; border-bottom: 1px solid var(--border);">
+          <strong style="color:var(--pink);">5:00 PM - 6:00 PM:</strong> <strong>Fase 3 — Conversión, Web & Cotizaciones por Consumo (Pilar V)</strong><br>
+          <span style="color:var(--muted); font-size:13px;">Estructuración de ofertas irresistibles, cómo cotizar campañas por consumo y cierre de clientes.</span>
+        </li>
+        <li style="padding: 10px 0;">
+          <strong style="color:var(--gold);">6:00 PM - 7:00 PM:</strong> <strong>Fase 4 — Co-Working & Asesoría Personalizada en Vivo</strong><br>
+          <span style="color:var(--muted); font-size:13px;">Atención a dudas puntuales de cada negocio participante, networking en TS FOOD y orientación directa con Héctor Salazar.</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- EXTENSIBLE DIAGNÓSTICO -->
+  <div class="extensible-card">
+    <div style="font-family: 'Space Grotesk', sans-serif; font-size: 11px; font-weight: 800; color: var(--gold); letter-spacing: 1.5px; text-transform: uppercase;">
+      OPCIONAL BAJO PAGO ADICIONAL
+    </div>
+    <h3 style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; color: #fff; margin: 6px 0 12px;">
+      Extensible Personalizado: Diagnóstico Integral con FUTURA
+    </h3>
+    <p style="color: #cbd5e1; font-size: 14px; margin-bottom: 14px;">
+      Si deseas que Héctor Salazar y el motor de FUTURA auditen a fondo tu empresa de forma privada, puedes solicitar el <strong>Extensible de Diagnóstico</strong>:
+    </p>
+    <ul style="list-style: none; font-size: 13.5px; color: #cbd5e1; margin-bottom: 16px;">
+      <li>▸ 1 Hora de auditoría privada 1 a 1 para tu negocio o marca.</li>
+      <li>▸ Mapeo y plan de acción de 30 días con los 5 Pilares SPE personalizados.</li>
+      <li>▸ Configuración de tus preferencias de campaña en FUTURA.</li>
+      <li>▸ Reporte ejecutivo en PDF listo para ejecutar.</li>
+    </ul>
+    <div style="font-size: 15px; font-weight: 700; color: #fff;">
+      Inversión del Extensible: <strong style="color: var(--gold); font-size: 20px;">$40 USD</strong> (Exclusivo para asistentes)
+    </div>
+  </div>
+
+  <!-- PACKS POR CONSUMO -->
+  <div class="section" style="margin-top: 40px;">
+    <div class="section-header">
+      <div class="section-num">💳</div>
+      <div>
+        <h2>FUTURA por Consumo — Fichas Vitalicias</h2>
+        <span class="sub">Pagas solo lo que necesitas</span>
+      </div>
+    </div>
+
+    <div class="pricing-row">
+      <div class="price-card">
+        <div style="font-size:11px; color:var(--muted); font-weight:700;">PACK INICIO</div>
+        <div class="price-amount">$5 <span>USD</span></div>
+        <div style="color:var(--pink); font-weight:700; font-size:13px;">10 Fichas Creativas</div>
+      </div>
+      <div class="price-card featured">
+        <div style="font-size:11px; color:var(--pink); font-weight:800;">⭐ PACK ESTÁNDAR</div>
+        <div class="price-amount">$15 <span>USD</span></div>
+        <div style="color:var(--pink); font-weight:700; font-size:13px;">35 Fichas Creativas</div>
+      </div>
+      <div class="price-card">
+        <div style="font-size:11px; color:var(--muted); font-weight:700;">PACK PRO</div>
+        <div class="price-amount">$30 <span>USD</span></div>
+        <div style="color:var(--pink); font-weight:700; font-size:13px;">80 Fichas Creativas</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- FOOTER -->
+<div class="footer">
+  <div class="brand">FUTURA · MARKETING CONSULT</div>
+  <p>Jueves 26 de Noviembre 2026 · TS FOOD, Barcelona, Anzoátegui</p>
+  <p style="margin-top:6px; font-size:12px; color:var(--muted);">
+    Ponente: <strong>Héctor Salazar (HeczarProducer)</strong> · WhatsApp: +58 422-0596313 · Binance: 407858283
+  </p>
+</div>
+
+</body>
+</html>

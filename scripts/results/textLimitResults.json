@@ -1,0 +1,485 @@
+{
+  "meta": {
+    "date": "2026-10-01T04:36:14.549Z",
+    "totalGenerations": 220,
+    "threshold": 0.85
+  },
+  "results": [
+    {
+      "nicheId": "tech",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 4,
+      "passRate": 0.8,
+      "commonErrorType": "unexpected_text",
+      "errorCounts": {
+        "unexpected_text": 1
+      }
+    },
+    {
+      "nicheId": "tech",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "tech",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "tech",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "health",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 5,
+      "passRate": 1,
+      "commonErrorType": "none",
+      "errorCounts": {}
+    },
+    {
+      "nicheId": "health",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "health",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "health",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "food",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 5,
+      "passRate": 1,
+      "commonErrorType": "none",
+      "errorCounts": {}
+    },
+    {
+      "nicheId": "food",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "food",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "food",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "beauty",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 5,
+      "passRate": 1,
+      "commonErrorType": "none",
+      "errorCounts": {}
+    },
+    {
+      "nicheId": "beauty",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "beauty",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "beauty",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "none",
+      "errorCounts": {
+        "none": 5
+      }
+    },
+    {
+      "nicheId": "retail",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 5,
+      "passRate": 1,
+      "commonErrorType": "none",
+      "errorCounts": {}
+    },
+    {
+      "nicheId": "retail",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "retail",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "retail",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "construction",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "construction",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "construction",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "construction",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "auto",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "auto",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "auto",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "auto",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "legal",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "legal",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "legal",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "legal",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "education",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "education",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "education",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "education",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "popular",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "popular",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "popular",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "popular",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "sports",
+      "variant": "A",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "sports",
+      "variant": "B",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "sports",
+      "variant": "C",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    },
+    {
+      "nicheId": "sports",
+      "variant": "D",
+      "attempts": 5,
+      "passes": 0,
+      "passRate": 0,
+      "commonErrorType": "api_error",
+      "errorCounts": {
+        "api_error": 5
+      }
+    }
+  ]
+}

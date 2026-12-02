@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, 
   Download, 
@@ -24,7 +24,13 @@ import {
   ChevronRight,
   Sparkles,
   Layers,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Box,
+  Palette,
+  ArrowRight,
+  Edit3,
+  Plus,
+  Zap
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { db, auth } from '../lib/firebase';
@@ -36,17 +42,25 @@ import {
   onSnapshot, 
   deleteDoc, 
   doc, 
-  updateDoc 
+  updateDoc,
+  serverTimestamp 
 } from 'firebase/firestore';
+import { ProjectContext, BrandFlyer } from '../types';
+import { CANONICAL_FUTURA_BRAND, CANONICAL_AURA_BRAND, FUTURA_GALLERY_ASSETS } from '../constants/canonicalBrand';
+import { cn } from '../lib/utils';
 
 interface SavedAsset {
   id: string;
   imageUrl: string;
   brandName: string;
+  brandId?: string;
   format: string;
   style: string;
   strategy: string;
   createdAt: any;
+  headline?: string;
+  subtext?: string;
+  badge?: string;
 }
 
 interface Publication {
@@ -57,100 +71,44 @@ interface Publication {
   channels: string[];
   imageUrl: string | null;
   status: 'pending' | 'published';
+  brandName?: string;
+  brandId?: string;
   createdAt?: string;
 }
 
-interface BrandVault {
-  id: string;
-  name: string;
-  description: string;
-  logos?: string[];
-  methodology?: string;
+interface GalleryProps {
+  projectsList?: ProjectContext[];
+  onNavigateToStudio?: (mode: 'logos' | 'flyers' | 'products', brandId: string, logoUrl?: string, flyerData?: Partial<BrandFlyer>) => void;
+  onNavigateToCopys?: (brand: ProjectContext) => void;
 }
 
-const defaultFuturaAssets: SavedAsset[] = [
-  {
-    id: 'fav_futura_1',
-    imageUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=600&auto=format&fit=crop',
-    brandName: 'FUTURA (Auto-Marketing SPE)',
-    format: 'Logotipo / Isotipo',
-    style: 'Cyber Slate Geometric',
-    strategy: 'Isotipo fucsia y negro de alta conversión. Representa el núcleo del Hub: Resultados y Estética.',
-    createdAt: { toDate: () => new Date() }
-  },
-  {
-    id: 'fav_futura_2',
-    imageUrl: 'https://images.unsplash.com/photo-1642543492481-44e81e3914a7?q=80&w=600&auto=format&fit=crop',
-    brandName: 'FUTURA (Auto-Marketing SPE)',
-    format: 'Campaña de Redes',
-    style: 'Neon Obsidian brutalista',
-    strategy: 'Portada oficial de video reels: "¿Likes o Nóminas?". Ataca la complacencia decorativa del feed de Instagram.',
-    createdAt: { toDate: () => new Date() }
-  },
-  {
-    id: 'fav_futura_3',
-    imageUrl: 'https://images.unsplash.com/photo-1620641788421-7a1c342ea42e?q=80&w=600&auto=format&fit=crop',
-    brandName: 'FUTURA (Auto-Marketing SPE)',
-    format: 'Visual Publicitario',
-    style: 'Obsidian Minimalist Abstract',
-    strategy: 'Inyección visual para anuncios de conversión. Concepto: "Tu competencia usa SPE; tú sigues editando tipografías en Canva".',
-    createdAt: { toDate: () => new Date() }
-  }
-];
+export default function Gallery({
+  projectsList = [],
+  onNavigateToStudio,
+  onNavigateToCopys
+}: GalleryProps) {
+  // Brand Filter: 'all' or specific brand ID
+  const [selectedBrandId, setSelectedBrandId] = useState<string>(() => {
+    return localStorage.getItem('selectedBrandVaultId') || 'all';
+  });
 
-const defaultFuturaPublications: Publication[] = [
-  {
-    id: 'pub_futura_1',
-    title: 'Likes vs Nóminas: La Dura Realidad',
-    copy: '🚨 EL EQUILIBRIO PERFECTO EN TU ESTRATEGIA DIGITAL.\n\nEl diseño sin estrategia no vende, pero la estrategia sin diseño no atrae.\n\nEn FUTURA operamos bajo un mantra claro: Resultados y Estética.\n\nEscribe \"SPE\" abajo para auditar tu marca hoy. Unimos creatividad visual con ingeniería de ventas.',
-    scheduledTime: new Date(Date.now() + 18000000).toISOString(),
-    channels: ['instagram', 'linkedin'],
-    imageUrl: 'https://images.unsplash.com/photo-1642543492481-44e81e3914a7?q=80&w=400&auto=format&fit=crop',
-    status: 'pending'
-  },
-  {
-    id: 'pub_futura_2',
-    title: '¿Qué es el Sistema SPE?',
-    copy: 'El Sistema Pentagonal de Ejecución (SPE) es el motor que rige la conversión masiva.\n\nFase 1: Enfoque Feroz (Identidad)\nFase 2: Embudo Automatizado\nFase 3: Distribución Multi-canal\n\n¿Estás listo para dejar el ego visual a un lado?',
-    scheduledTime: new Date(Date.now() - 36000000).toISOString(),
-    channels: ['linkedin', 'twitter'],
-    imageUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=400&auto=format&fit=crop',
-    status: 'published'
-  }
-];
-
-const defaultFuturaBrands: BrandVault[] = [
-  {
-    id: 'futura_brand_vault',
-    name: 'FUTURA (Auto-Marketing SPE)',
-    description: 'Misión: Ser la suite de IA y consultora de conversión que domina el mercado hispano.\nMantra: Resultados y Estética. Conversión agresiva con diseño visual de alto impacto.',
-    logos: ['https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=200&auto=format&fit=crop'],
-    methodology: 'SPE'
-  }
-];
-
-export default function Gallery() {
-  const [activeTab, setActiveTab] = useState<'visuals' | 'publications' | 'brands'>('visuals');
+  const [activeTab, setActiveTab] = useState<'all' | 'flyers' | 'mockups' | 'logos' | 'copys'>('all');
   
   // Database States
-  const [assets, setAssets] = useState<SavedAsset[]>(defaultFuturaAssets);
-  const [publications, setPublications] = useState<Publication[]>(defaultFuturaPublications);
-  const [brands, setBrands] = useState<BrandVault[]>(defaultFuturaBrands);
+  const [assets, setAssets] = useState<SavedAsset[]>([]);
+  const [publications, setPublications] = useState<Publication[]>([]);
+  const [firestoreProjects, setFirestoreProjects] = useState<ProjectContext[]>([]);
   
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  
-  // Quick filters
-  const [selectedStyleFilter, setSelectedStyleFilter] = useState<string>('todos');
-  const [selectedChannelFilter, setSelectedChannelFilter] = useState<string>('todos');
 
-  // Real-Time Firebase Sinc
+  // Synchronize with Firebase in Real-Time
   useEffect(() => {
     if (!auth.currentUser) {
-      setAssets(defaultFuturaAssets);
-      setPublications(defaultFuturaPublications);
-      setBrands(defaultFuturaBrands);
+      setAssets([]);
+      setPublications([]);
+      setFirestoreProjects([]);
       setLoading(false);
       return;
     }
@@ -166,11 +124,11 @@ export default function Gallery() {
 
     const unsubAssets = onSnapshot(assetsQuery, (snap) => {
       const data = snap.docs.map(d => ({ id: d.id, ...d.data() } as SavedAsset));
-      setAssets([...defaultFuturaAssets, ...data]);
+      setAssets(data);
       setLoading(false);
     }, (err) => {
       console.error("Error Loading Saved Assets:", err);
-      setAssets(defaultFuturaAssets);
+      setAssets([]);
       setLoading(false);
     });
 
@@ -183,61 +141,92 @@ export default function Gallery() {
     const unsubPubs = onSnapshot(pubsQuery, (snap) => {
       const data = snap.docs.map(d => ({ id: d.id, ...d.data() } as Publication));
       data.sort((a, b) => new Date(b.scheduledTime).getTime() - new Date(a.scheduledTime).getTime());
-      setPublications([...defaultFuturaPublications, ...data]);
+      setPublications(data);
     }, (err) => {
       console.warn("Could not bind publications in gallery:", err);
-      setPublications(defaultFuturaPublications);
+      setPublications([]);
     });
 
-    // 3. Brand Vault Query
-    const brandsQuery = query(
+    // 3. Projects Query
+    const projectsQuery = query(
       collection(db, 'projects'),
       where('ownerId', '==', uid)
     );
 
-    const unsubBrands = onSnapshot(brandsQuery, (snap) => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() } as BrandVault));
-      setBrands([...defaultFuturaBrands, ...data]);
+    const unsubProjects = onSnapshot(projectsQuery, (snap) => {
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data() } as ProjectContext));
+      setFirestoreProjects(data);
     }, (err) => {
-      console.warn("Could not bind brands in gallery:", err);
-      setBrands(defaultFuturaBrands);
+      console.warn("Could not bind projects in gallery:", err);
+      setFirestoreProjects([]);
     });
 
     return () => {
       unsubAssets();
       unsubPubs();
-      unsubBrands();
+      unsubProjects();
     };
-  }, []);
+  }, [auth.currentUser]);
 
-  // Quick Action Handlers
-  const handleDeleteAsset = async (id: string) => {
-    if (!confirm('¿Estás seguro de eliminar permanentemente este diseño de la galería?')) return;
+  // Combined Projects List (props or firestore)
+  const allBrands = useMemo(() => {
+    let list = firestoreProjects.length > 0 ? firestoreProjects : (projectsList || []);
+    const hasFutura = list.some(b => b.name?.trim().toUpperCase() === 'FUTURA');
+    const hasAura = list.some(b => b.name?.trim().toUpperCase() === 'AURA COFFEE');
+    let res = hasFutura ? list : [CANONICAL_FUTURA_BRAND, ...list];
+    if (!hasAura) {
+      res = [...res, CANONICAL_AURA_BRAND];
+    }
+    return res;
+  }, [firestoreProjects, projectsList]);
+
+  // Selected Brand Object
+  const selectedBrand = useMemo(() => {
+    if (selectedBrandId === 'all') return null;
+    return allBrands.find(b => b.id === selectedBrandId) || null;
+  }, [allBrands, selectedBrandId]);
+
+  // Select brand handler
+  const handleSelectBrand = (brandId: string) => {
+    setSelectedBrandId(brandId);
+    if (brandId !== 'all') {
+      localStorage.setItem('selectedBrandVaultId', brandId);
+    }
+  };
+
+  // Delete Handlers
+  const handleDeleteSavedAsset = async (id: string) => {
+    if (!confirm('¿Deseas eliminar este diseño de la galería permanentemente?')) return;
     try {
       await deleteDoc(doc(db, 'saved_assets', id));
     } catch (err) {
       console.error(err);
-      alert('Ocurrió un error al intentar eliminar el diseño.');
+      alert('Ocurrió un error al eliminar el activo.');
+    }
+  };
+
+  const handleDeleteBrandFlyer = async (brandId: string, flyerId: string) => {
+    if (!confirm('¿Eliminar este flyer guardado de la marca?')) return;
+    const targetBrand = allBrands.find(b => b.id === brandId);
+    if (!targetBrand) return;
+
+    const updatedFlyers = (targetBrand.savedFlyers || []).filter(f => f.id !== flyerId);
+    try {
+      await updateDoc(doc(db, 'projects', brandId), {
+        savedFlyers: updatedFlyers,
+        updatedAt: serverTimestamp()
+      });
+    } catch (err) {
+      console.error('Error removing flyer:', err);
     }
   };
 
   const handleDeletePublication = async (id: string) => {
-    if (!confirm('¿Deseas remover esta publicación agendada de la base de datos?')) return;
+    if (!confirm('¿Deseas remover esta publicación de la base de datos?')) return;
     try {
       await deleteDoc(doc(db, 'publications', id));
     } catch (err) {
       console.error(err);
-      alert('Error al remover de la agenda.');
-    }
-  };
-
-  const handleTogglePubStatus = async (id: string, currentStatus: 'pending' | 'published') => {
-    try {
-      const newStatus = currentStatus === 'pending' ? 'published' : 'pending';
-      await updateDoc(doc(db, 'publications', id), { status: newStatus });
-    } catch (err) {
-      console.error(err);
-      alert('No se pudo actualizar el estado de la publicación.');
     }
   };
 
@@ -247,476 +236,771 @@ export default function Gallery() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Filter lists based on Search & Selections
-  const getFilteredAssets = () => {
-    return assets.filter(a => {
-      const matchesSearch = 
-        a.brandName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        a.format.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        a.style.toLowerCase().includes(searchTerm.toLowerCase());
-        
-      const matchesStyle = 
-        selectedStyleFilter === 'todos' || 
-        a.style.toLowerCase().includes(selectedStyleFilter.toLowerCase());
-
-      return matchesSearch && matchesStyle;
-    });
+  const handleDownloadImage = (url: string, filename: string) => {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.target = '_blank';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
-  const getFilteredPublications = () => {
-    return publications.filter(p => {
-      const matchesSearch = 
-        p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        p.copy.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        p.channels.join(' ').toLowerCase().includes(searchTerm.toLowerCase());
-
-      const matchesChannel =
-        selectedChannelFilter === 'todos' ||
-        p.channels.some(c => c.toLowerCase().includes(selectedChannelFilter.toLowerCase()));
-
-      return matchesSearch && matchesChannel;
+  // Compile Unified Assets for Selected Brand or All Brands
+  // 1. Flyers
+  const brandSavedFlyers: (BrandFlyer & { brandName?: string; brandId?: string })[] = useMemo(() => {
+    if (selectedBrand) {
+      return (selectedBrand.savedFlyers || []).map(f => ({
+        ...f,
+        brandName: selectedBrand.name,
+        brandId: selectedBrand.id
+      }));
+    }
+    // All brands
+    const list: (BrandFlyer & { brandName?: string; brandId?: string })[] = [];
+    allBrands.forEach(b => {
+      (b.savedFlyers || []).forEach(f => {
+        list.push({ ...f, brandName: b.name, brandId: b.id });
+      });
     });
-  };
+    return list;
+  }, [selectedBrand, allBrands]);
 
-  const getFilteredBrands = () => {
-    return brands.filter(b => 
-      b.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      b.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (b.methodology || '').toLowerCase().includes(searchTerm.toLowerCase())
+  // 2. Mockups & Training Materials
+  const brandMockups = useMemo(() => {
+    if (selectedBrand) {
+      const fromBrand = (selectedBrand.trainingMaterial || []).map((url, idx) => ({
+        id: 'mockup_' + selectedBrand.id + '_' + idx,
+        imageUrl: url,
+        brandName: selectedBrand.name,
+        brandId: selectedBrand.id,
+        title: 'Producto Personalizado #' + (idx + 1)
+      }));
+      const fromMockups = (selectedBrand.savedMockups || []).map((m, idx) => ({
+        id: m.id || ('saved_mockup_' + selectedBrand.id + '_' + idx),
+        imageUrl: m.imageUrl,
+        brandName: selectedBrand.name,
+        brandId: selectedBrand.id,
+        title: m.prompt ? (m.prompt.length > 50 ? m.prompt.substring(0, 50) + '...' : m.prompt) : ('Producto Personalizado #' + (idx + 1))
+      }));
+      const fromAssets = assets
+        .filter(a => a.brandName?.toLowerCase() === selectedBrand.name.toLowerCase() && (a.style?.includes('mockup') || a.format?.includes('mockup')))
+        .map(a => ({
+          id: a.id,
+          imageUrl: a.imageUrl,
+          brandName: a.brandName,
+          brandId: selectedBrand.id,
+          title: a.strategy || 'Mockup Comercial'
+        }));
+      const combined = [...fromBrand, ...fromMockups, ...fromAssets];
+      // Deduplicate by imageUrl
+      return combined.filter((v, i, a) => a.findIndex(t => t.imageUrl === v.imageUrl) === i);
+    }
+    // All brands
+    const list: { id: string; imageUrl: string; brandName: string; brandId?: string; title: string }[] = [];
+    allBrands.forEach(b => {
+      (b.trainingMaterial || []).forEach((url, idx) => {
+        list.push({
+          id: 'mockup_' + b.id + '_' + idx,
+          imageUrl: url,
+          brandName: b.name,
+          brandId: b.id,
+          title: 'Producto Personalizado #' + (idx + 1)
+        });
+      });
+      (b.savedMockups || []).forEach((m, idx) => {
+        if (!list.some(item => item.imageUrl === m.imageUrl)) {
+          list.push({
+            id: m.id || ('mockup_saved_' + b.id + '_' + idx),
+            imageUrl: m.imageUrl,
+            brandName: b.name,
+            brandId: b.id,
+            title: m.prompt ? (m.prompt.length > 50 ? m.prompt.substring(0, 50) + '...' : m.prompt) : ('Producto Personalizado #' + (idx + 1))
+          });
+        }
+      });
+    });
+    return list;
+  }, [selectedBrand, allBrands, assets]);
+
+  // 3. Logos
+  const brandLogos = useMemo(() => {
+    if (selectedBrand) {
+      return (selectedBrand.logos || []).map((url, idx) => ({
+        id: 'logo_' + selectedBrand.id + '_' + idx,
+        url,
+        brandName: selectedBrand.name,
+        brandId: selectedBrand.id,
+        isPrimary: idx === 0
+      }));
+    }
+    // All brands
+    const list: { id: string; url: string; brandName: string; brandId: string; isPrimary: boolean }[] = [];
+    allBrands.forEach(b => {
+      (b.logos || []).forEach((url, idx) => {
+        list.push({
+          id: 'logo_' + b.id + '_' + idx,
+          url,
+          brandName: b.name,
+          brandId: b.id,
+          isPrimary: idx === 0
+        });
+      });
+    });
+    return list;
+  }, [selectedBrand, allBrands]);
+
+  // 4. Copys & Publications
+  const brandCopys = useMemo(() => {
+    if (selectedBrand) {
+      return publications.filter(p => 
+        p.brandName?.toLowerCase() === selectedBrand.name.toLowerCase() ||
+        p.title.toLowerCase().includes(selectedBrand.name.toLowerCase()) ||
+        p.copy.toLowerCase().includes(selectedBrand.name.toLowerCase())
+      );
+    }
+    return publications;
+  }, [selectedBrand, publications]);
+
+  // Search Filter
+  const filteredFlyers = useMemo(() => {
+    if (!searchTerm.trim()) return brandSavedFlyers;
+    const term = searchTerm.toLowerCase();
+    return brandSavedFlyers.filter(f => 
+      f.headline?.toLowerCase().includes(term) ||
+      f.subtext?.toLowerCase().includes(term) ||
+      f.badge?.toLowerCase().includes(term) ||
+      f.brandName?.toLowerCase().includes(term)
     );
-  };
+  }, [brandSavedFlyers, searchTerm]);
 
-  // Styles dynamically grouped for filters
-  const uniqueStyles = Array.from(new Set(assets.map(a => a.style))).filter(Boolean);
+  const filteredMockups = useMemo(() => {
+    if (!searchTerm.trim()) return brandMockups;
+    const term = searchTerm.toLowerCase();
+    return brandMockups.filter(m => 
+      m.brandName?.toLowerCase().includes(term) ||
+      m.title?.toLowerCase().includes(term)
+    );
+  }, [brandMockups, searchTerm]);
+
+  const filteredLogos = useMemo(() => {
+    if (!searchTerm.trim()) return brandLogos;
+    const term = searchTerm.toLowerCase();
+    return brandLogos.filter(l => l.brandName?.toLowerCase().includes(term));
+  }, [brandLogos, searchTerm]);
+
+  const filteredCopys = useMemo(() => {
+    if (!searchTerm.trim()) return brandCopys;
+    const term = searchTerm.toLowerCase();
+    return brandCopys.filter(p => 
+      p.title?.toLowerCase().includes(term) ||
+      p.copy?.toLowerCase().includes(term) ||
+      p.channels?.join(' ').toLowerCase().includes(term)
+    );
+  }, [brandCopys, searchTerm]);
+
+  const totalAssetsCount = brandSavedFlyers.length + brandMockups.length + brandLogos.length + brandCopys.length;
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6">
-      {/* HEADER SECTION */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="text-left">
-          <span className="text-[10px] font-black tracking-[0.3em] text-brand-primary uppercase font-mono block mb-1">
-            TUS ARCHIVOS GUARDADOS
+    <div className="space-y-6 max-w-7xl mx-auto px-2 sm:px-4 text-left">
+      {/* HEADER & SEARCH */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-white/5">
+        <div>
+          <span className="text-[10px] font-mono font-black tracking-widest text-brand-primary uppercase block mb-1">
+            BIBLIOTECA CORPORATIVA
           </span>
-          <h2 className="text-3xl sm:text-4xl font-display font-bold text-white tracking-tight">Galería de Activos</h2>
-          <p className="text-slate-400 text-xs sm:text-sm mt-1 max-w-xl">
-            Aquí se guardan todas tus imágenes, textos y marcas. Puedes buscar, filtrar y descargar lo que necesites.
+          <h2 className="text-2xl md:text-3xl font-display font-black text-white tracking-tight flex items-center gap-2.5">
+            <span>Galería de Activos</span>
+            <span className="text-[10px] font-mono text-brand-primary bg-brand-primary/10 px-2.5 py-0.5 rounded-full border border-brand-primary/25 font-bold uppercase">
+              {totalAssetsCount} Activos
+            </span>
+          </h2>
+          <p className="text-slate-400 text-xs mt-0.5">
+            Filtra por marca para ver sus flyers, producto personalizado, logotipos y copys generados.
           </p>
         </div>
 
-        {/* INPUT DE BÚSQUEDA INTEGRADO */}
-        <div className="relative shrink-0 max-w-md w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-500 absolute left-4 top-1/2 -translate-y-1/2" />
+        {/* Search Bar */}
+        <div className="relative shrink-0 max-w-md w-full md:w-72">
+          <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input 
             type="text" 
-            placeholder="Buscar..." 
+            placeholder="Buscar por titular, marca o copy..." 
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="bg-black/40 border border-white/5 rounded-2xl py-3 pl-11 pr-5 text-xs text-white placeholder-slate-500 focus:border-brand-primary outline-none w-full transition-all"
+            className="bg-black/50 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-xs text-white placeholder-slate-500 focus:border-brand-primary outline-none w-full transition-all font-mono"
           />
         </div>
       </div>
 
-      {/* TABS DE FILTRO GENERAL (DISEÑOS, COPYS, MARCAS) */}
-      <div className="flex flex-wrap items-center justify-start gap-2 border-b border-white/5 pb-4">
+      {/* SELECTOR DE MARCAS EN FILA (Marca Específica vs Todas) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+          <span className="font-bold flex items-center gap-1.5 text-slate-300">
+            <Layers className="w-3.5 h-3.5 text-brand-primary" />
+            <span>Filtrar Material por Marca:</span>
+          </span>
+          <span className="text-[10px] text-slate-500">
+            {selectedBrand ? 'Viendo activos de "' + selectedBrand.name + '"' : 'Viendo todas las marcas'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {/* Todas las Marcas Pill */}
+          <button
+            type="button"
+            onClick={() => handleSelectBrand('all')}
+            className={cn(
+              "p-2 rounded-xl border text-left transition-all flex items-center gap-2.5 cursor-pointer min-h-[50px]",
+              selectedBrandId === 'all'
+                ? "bg-brand-primary text-surface-950 font-black border-brand-primary shadow-md"
+                : "bg-[#0c0d14] border-white/10 hover:border-white/20 text-slate-300 hover:bg-[#121420]"
+            )}
+          >
+            <div className={cn(
+              "w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-xs font-mono font-bold",
+              selectedBrandId === 'all' ? "bg-surface-950/20 text-surface-950" : "bg-white/5 text-slate-400"
+            )}>
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-xs truncate block leading-tight">Todas</span>
+              <span className="text-[9px] opacity-75 font-mono block">Feed global</span>
+            </div>
+          </button>
+
+          {/* Lista de Marcas */}
+          {allBrands.map((b) => {
+            const isSelected = selectedBrandId === b.id;
+            const logo = b.logos && b.logos.length > 0 ? b.logos[0] : null;
+            const count = (b.savedFlyers?.length || 0) + (b.logos?.length || 0) + (b.trainingMaterial?.length || 0);
+
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => handleSelectBrand(b.id)}
+                className={cn(
+                  "p-2 rounded-xl border text-left transition-all flex items-center gap-2.5 cursor-pointer min-h-[50px]",
+                  isSelected
+                    ? "bg-brand-primary/15 border-brand-primary text-white shadow-md ring-1 ring-brand-primary/50"
+                    : "bg-[#0c0d14] border-white/10 hover:border-white/20 text-slate-300 hover:bg-[#121420]"
+                )}
+              >
+                <div className="w-7 h-7 rounded-lg bg-black/60 border border-white/10 flex items-center justify-center p-0.5 shrink-0 overflow-hidden">
+                  {logo ? (
+                    <img src={logo} alt="Logo" className="w-full h-full object-contain" />
+                  ) : (
+                    <span className="font-mono font-black text-brand-primary text-xs uppercase">{b.name ? b.name[0] : 'M'}</span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className={cn(
+                    "text-xs truncate block font-bold leading-tight",
+                    isSelected ? "text-brand-primary" : "text-white"
+                  )}>
+                    {b.name || 'Sin nombre'}
+                  </span>
+                  <span className="text-[9px] font-mono text-slate-400 block truncate">
+                    {count} {count === 1 ? 'activo' : 'activos'}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* BRAND SHOWCASE & QUICK LAUNCHERS */}
+      {selectedBrand && (
+        <div className="bg-[#0b0c14] border border-brand-primary/30 rounded-2xl p-4 space-y-3 shadow-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-brand-primary/10 border border-brand-primary/30 flex items-center justify-center p-1 shrink-0">
+                {selectedBrand.logos && selectedBrand.logos.length > 0 ? (
+                  <img src={selectedBrand.logos[0]} alt="Brand" className="w-full h-full object-contain" />
+                ) : (
+                  <span className="font-mono font-black text-brand-primary text-sm uppercase">{selectedBrand.name[0]}</span>
+                )}
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-mono font-black text-white uppercase">{selectedBrand.name}</h3>
+                  {selectedBrand.instagram && (
+                    <span className="text-[10px] font-mono text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded-full border border-brand-primary/20">
+                      {selectedBrand.instagram}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400 font-mono">
+                  {brandSavedFlyers.length} flyers · {brandMockups.length} mockups · {brandLogos.length} logos
+                </p>
+              </div>
+            </div>
+
+            {/* Direct Studio Launchers for this Brand */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => onNavigateToStudio?.('flyers', selectedBrand.id, selectedBrand.logos?.[0])}
+                className="py-1.5 px-3 bg-brand-primary/15 hover:bg-brand-primary text-brand-primary hover:text-surface-950 border border-brand-primary/30 text-xs font-mono font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>+ Nuevo Flyer</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigateToStudio?.('products', selectedBrand.id, selectedBrand.logos?.[0])}
+                className="py-1.5 px-3 bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-surface-950 border border-cyan-500/30 text-xs font-mono font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <Box className="w-3.5 h-3.5" />
+                <span>+ Nuevo Producto Personalizado</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigateToCopys?.(selectedBrand)}
+                className="py-1.5 px-3 bg-purple-500/15 hover:bg-purple-500 text-purple-300 hover:text-white border border-purple-500/30 text-xs font-mono font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>+ Copys</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TABS DE CATEGORÍA DE ACTIVOS */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/5 pb-3">
         <button
-          onClick={() => { setActiveTab('visuals'); setSearchTerm(''); }}
-          className={`px-4 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'visuals' 
-              ? 'bg-brand-primary text-white shadow-lg shadow-brand-primary/25' 
-              : 'bg-white/5 text-slate-400 hover:text-white hover:bg-white/10'
-          }`}
+          type="button"
+          onClick={() => setActiveTab('all')}
+          className={cn(
+            "px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5",
+            activeTab === 'all'
+              ? "bg-brand-primary text-white shadow-md shadow-brand-primary/20"
+              : "bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white"
+          )}
         >
-          <ImageIcon className="w-4 h-4" />
-          Imágenes ({assets.length})
+          <LayoutGrid className="w-3.5 h-3.5" />
+          <span>Todo ({totalAssetsCount})</span>
         </button>
 
         <button
-          onClick={() => { setActiveTab('publications'); setSearchTerm(''); }}
-          className={`px-4 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'publications' 
-              ? 'bg-brand-primary text-white shadow-lg shadow-brand-primary/25' 
-              : 'bg-white/5 text-slate-400 hover:text-white hover:bg-white/10'
-          }`}
+          type="button"
+          onClick={() => setActiveTab('flyers')}
+          className={cn(
+            "px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5",
+            activeTab === 'flyers'
+              ? "bg-brand-primary text-white shadow-md shadow-brand-primary/20"
+              : "bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white"
+          )}
         >
-          <MessageSquare className="w-4 h-4" />
-          Textos y Copys ({publications.length})
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Flyers ({filteredFlyers.length})</span>
         </button>
 
         <button
-          onClick={() => { setActiveTab('brands'); setSearchTerm(''); }}
-          className={`px-4 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'brands' 
-              ? 'bg-brand-primary text-white shadow-lg shadow-brand-primary/25' 
-              : 'bg-white/5 text-slate-400 hover:text-white hover:bg-white/10'
-          }`}
+          type="button"
+          onClick={() => setActiveTab('mockups')}
+          className={cn(
+            "px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5",
+            activeTab === 'mockups'
+              ? "bg-brand-primary text-white shadow-md shadow-brand-primary/20"
+              : "bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white"
+          )}
         >
-          <Briefcase className="w-4 h-4" />
-          Mis Marcas ({brands.length})
+          <Box className="w-3.5 h-3.5" />
+          <span>Mockups & Merch ({filteredMockups.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('logos')}
+          className={cn(
+            "px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5",
+            activeTab === 'logos'
+              ? "bg-brand-primary text-white shadow-md shadow-brand-primary/20"
+              : "bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white"
+          )}
+        >
+          <Palette className="w-3.5 h-3.5" />
+          <span>Logotipos ({filteredLogos.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('copys')}
+          className={cn(
+            "px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer flex items-center gap-1.5",
+            activeTab === 'copys'
+              ? "bg-brand-primary text-white shadow-md shadow-brand-primary/20"
+              : "bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white"
+          )}
+        >
+          <MessageSquare className="w-3.5 h-3.5" />
+          <span>Copys & Textos ({filteredCopys.length})</span>
         </button>
       </div>
 
-      {/* CONTENIDO PRINCIPAL SEGÚN TAB RESPONSIVO */}
+      {/* CONTENIDO PRINCIPAL */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-40 text-center space-y-6">
-          <div className="w-16 h-16 relative">
-            <div className="absolute inset-0 border-2 border-brand-primary/20 rounded-full" />
-            <div className="absolute inset-0 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
-            <Bot className="absolute inset-x-0 inset-y-0 m-auto w-6 h-6 text-brand-primary animate-pulse" />
-          </div>
-          <div className="space-y-2">
-            <p className="text-xs font-black text-white uppercase tracking-[0.4em]">Cargando tu galería</p>
-            <p className="text-[10px] font-mono text-slate-500 uppercase tracking-widest">Un momento...</p>
-          </div>
+        <div className="flex flex-col items-center justify-center py-24 text-center space-y-4">
+          <Bot className="w-8 h-8 text-brand-primary animate-pulse" />
+          <p className="text-xs font-mono text-slate-400 uppercase tracking-widest">Cargando biblioteca de activos...</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          {/* BARRA LATERAL FILTRADORA Y ESTADÍSTICAS */}
-          <div className="lg:col-span-1 space-y-6">
-            {/* PANEL DE MANDO LATERAL / ESTADÍSTICAS */}
-            <div className="glass-panel p-6 rounded-3xl space-y-6 text-left border border-white/5 bg-surface-950/40">
-              <h3 className="text-[10px] font-black text-slate-500 uppercase tracking-widest font-mono">Resumen</h3>
-              
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-3 bg-white/5 rounded-2xl border border-white/5">
-                  <p className="text-[9px] text-slate-500 uppercase font-bold tracking-wider">Diseños</p>
-                  <p className="text-xl font-display font-black text-white">{assets.length}</p>
-                </div>
-                <div className="p-3 bg-white/5 rounded-2xl border border-white/5">
-                  <p className="text-[9px] text-slate-500 uppercase font-bold tracking-wider">Agendas</p>
-                  <p className="text-xl font-display font-black text-white">{publications.length}</p>
-                </div>
+        <div className="space-y-8">
+          {/* SECTION 1: FLYERS */}
+          {(activeTab === 'all' || activeTab === 'flyers') && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-brand-primary" />
+                  <span>Flyers Publicitarios Guardados ({filteredFlyers.length})</span>
+                </h3>
               </div>
 
-              {/* FILTROS ADICIONALES POR SECCIÓN */}
-              {activeTab === 'visuals' && (
-                <div className="border-t border-white/5 pt-4 space-y-3">
-                  <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block font-mono">Filtrar por Estilo</span>
-                  <div className="flex flex-col gap-1.5">
-                    <button
-                      onClick={() => setSelectedStyleFilter('todos')}
-                      className={`text-left px-3 py-2 rounded-xl text-[11px] transition-all flex items-center justify-between cursor-pointer ${
-                        selectedStyleFilter === 'todos' 
-                          ? 'bg-brand-primary/10 text-brand-primary font-bold' 
-                          : 'text-slate-400 hover:text-white hover:bg-white/5'
-                      }`}
-                    >
-                      <span>Todos los Renders</span>
-                      <ChevronRight className="w-3 h-3" />
-                    </button>
-                    {uniqueStyles.map(st => (
+              {filteredFlyers.length === 0 ? (
+                activeTab === 'flyers' ? (
+                  <div className="p-12 rounded-2xl border border-dashed border-white/10 text-center space-y-3">
+                    <Sparkles className="w-8 h-8 text-slate-600 mx-auto" />
+                    <p className="text-xs font-bold text-slate-400">No hay flyers registrados para este filtro</p>
+                    {selectedBrand && (
                       <button
-                        key={st}
-                        onClick={() => setSelectedStyleFilter(st)}
-                        className={`text-left px-3 py-2 rounded-xl text-[11px] transition-all flex items-center justify-between cursor-pointer capitalize ${
-                          selectedStyleFilter === st 
-                            ? 'bg-brand-primary/10 text-brand-primary font-bold' 
-                            : 'text-slate-400 hover:text-white hover:bg-white/5'
-                        }`}
+                        type="button"
+                        onClick={() => onNavigateToStudio?.('flyers', selectedBrand.id, selectedBrand.logos?.[0])}
+                        className="py-2 px-4 bg-brand-primary text-surface-950 rounded-xl text-xs font-mono font-black transition-all inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <span>{st}</span>
-                        <ChevronRight className="w-3 h-3" />
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Crear Primer Flyer para {selectedBrand.name}</span>
                       </button>
-                    ))}
+                    )}
                   </div>
-                </div>
-              )}
-
-              {activeTab === 'publications' && (
-                <div className="border-t border-white/5 pt-4 space-y-3">
-                  <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider block font-mono">Filtrar por Canal</span>
-                  <div className="flex flex-col gap-1.5">
-                    {['todos', 'Instagram', 'WhatsApp Business', 'YouTube Shorts'].map(chan => (
-                      <button
-                        key={chan}
-                        onClick={() => setSelectedChannelFilter(chan)}
-                        className={`text-left px-3 py-2 rounded-xl text-[11px] transition-all flex items-center justify-between cursor-pointer ${
-                          selectedChannelFilter === chan 
-                            ? 'bg-brand-primary/10 text-brand-primary font-bold' 
-                            : 'text-slate-400 hover:text-white hover:bg-white/5'
-                        }`}
-                      >
-                        <span className="capitalize">{chan === 'todos' ? 'Todos los canales' : chan}</span>
-                        <ChevronRight className="w-3 h-3" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="border-t border-white/5 pt-4">
-                <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-start gap-3">
-                  <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                  <div className="space-y-0.5">
-                    <p className="text-[10px] uppercase font-mono font-black text-emerald-400">Total Sincronizado</p>
-                    <p className="text-[9.5px] text-slate-300 leading-normal">
-                      Tu base de datos está activa y respaldada en la nube con tecnología integrada de alta disponibilidad.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* CUADRÍCULA DE ACTIVOS (3 COLS RESTANTES) */}
-          <div className="lg:col-span-3">
-            {/* TABS DE DISEÑOS / RENDERS */}
-            {activeTab === 'visuals' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <AnimatePresence>
-                  {getFilteredAssets().map((item, i) => (
-                    <motion.div 
-                      key={item.id}
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      transition={{ delay: i * 0.05 }}
-                      className="glass-panel p-5 rounded-3xl border border-white/5 hover:border-brand-primary/25 bg-surface-950/20 group transition-all text-left flex flex-col justify-between"
-                    >
-                      <div>
-                        {/* Frame de la Imagen */}
-                        <div className="aspect-square bg-slate-900 rounded-2xl mb-4 border border-white/5 overflow-hidden relative">
-                          <img 
-                            src={item.imageUrl} 
-                            alt={item.brandName || "Asset"} 
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" 
-                            referrerPolicy="no-referrer"
-                          />
-                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
-                            <a 
-                              href={item.imageUrl} 
-                              target="_blank"
-                              rel="noreferrer"
-                              className="p-3 bg-white/10 hover:bg-white/20 text-white rounded-xl hover:scale-110 transition-all flex items-center gap-1 text-[11px] font-bold"
-                            >
-                              <ExternalLink className="w-4 h-4" /> Ampliar
-                            </a>
-                            <a 
-                              href={item.imageUrl} 
-                              download={`FUTURA_${item.brandName || 'Asset'}_${item.id}.jpg`}
-                              target="_blank"
-                              onClick={(e) => {
-                                // Fallback download handler
-                                const link = document.createElement('a');
-                                link.href = item.imageUrl;
-                                link.download = `FUTURA_${item.id}.jpg`;
-                                link.target = '_blank';
-                                document.body.appendChild(link);
-                                link.click();
-                                document.body.removeChild(link);
-                              }}
-                              className="p-3 bg-brand-primary text-white rounded-xl hover:scale-110 transition-all flex items-center gap-1 text-[11px] font-bold"
-                            >
-                              <Download className="w-4 h-4" /> Guardar
-                            </a>
-                          </div>
-                        </div>
-
-                        {/* Badges de Categoría */}
-                        <div className="flex items-center justify-between mb-2.5">
-                          <span className="text-[8.5px] font-black text-brand-primary uppercase tracking-widest bg-brand-primary/10 px-2 py-0.5 rounded font-mono">
-                            {item.format}
-                          </span>
-                          <span className="text-[9px] text-slate-500 font-mono">
-                            {item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString() : 'Guardado'}
-                          </span>
-                        </div>
-
-                        <h4 className="font-bold text-white text-sm line-clamp-1">{item.brandName}</h4>
-                        <p className="text-[10px] text-slate-400 mt-1 line-clamp-1">Estilo: <span className="capitalize font-mono text-white/80">{item.style}</span></p>
-                        
-                        {item.strategy && (
-                          <div className="mt-2.5 p-2 rounded-lg bg-white/5 border border-white/5 text-[9.5px] text-slate-400 leading-normal line-clamp-2">
-                            🔍 {item.strategy}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 mt-5">
-                        <button 
-                          onClick={() => handleDeleteAsset(item.id)}
-                          className="w-full py-2.5 bg-red-500/5 hover:bg-red-500/10 text-red-400 hover:text-red-300 border border-red-500/10 rounded-xl text-[9px] font-mono tracking-wider font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> ELIMINAR MINATURA
-                        </button>
-                      </div>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-
-                {getFilteredAssets().length === 0 && (
-                  <div className="col-span-2 glass-panel p-20 rounded-3xl border-dashed border-white/5 text-center flex flex-col items-center justify-center bg-transparent">
-                     <div className="w-16 h-16 rounded-3xl bg-white/5 flex items-center justify-center mb-5 text-slate-600">
-                        <ImageIcon className="w-7 h-7" />
-                     </div>
-                     <h3 className="text-white font-bold text-base mb-1">Sin Diseños Registrados</h3>
-                     <p className="text-xs text-slate-500 max-w-sm leading-relaxed">
-                       No se encontraron renders de imágenes bajo tu búsqueda. Ve a la Consola Creativa para renderizar banners de alta reputación.
-                     </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* TAB DE PUBLICACIONES Y AGENDA */}
-            {activeTab === 'publications' && (
-              <div className="space-y-4">
-                <AnimatePresence>
-                  {getFilteredPublications().map((pub, i) => (
-                    <motion.div
-                      key={pub.id}
-                      initial={{ opacity: 0, y: 15 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -15 }}
-                      transition={{ delay: i * 0.05 }}
-                      className="glass-panel p-5 rounded-3xl border border-white/5 bg-surface-950/20 text-left flex flex-col md:flex-row gap-5 hover:border-indigo-500/20 transition-all justify-between items-start md:items-center"
-                    >
-                      <div className="flex flex-col md:flex-row gap-5 items-start flex-1">
-                        {/* Mini Image thumbnail if has one */}
-                        {pub.imageUrl ? (
-                          <div className="w-16 h-16 rounded-xl bg-slate-900 overflow-hidden shrink-0 border border-white/10 relative group">
-                            <img src={pub.imageUrl} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                          </div>
-                        ) : (
-                          <div className="w-16 h-16 rounded-xl bg-slate-950 flex items-center justify-center shrink-0 border border-dashed border-white/10 text-slate-600">
-                            <ImageIcon className="w-5 h-5" />
-                          </div>
-                        )}
-
-                        <div className="space-y-1.5 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="text-sm font-bold text-white uppercase tracking-wide">{pub.title}</h4>
-                            
-                            {/* Status badge */}
-                            <button
-                              onClick={() => handleTogglePubStatus(pub.id, pub.status)}
-                              className={`text-[8.5px] font-black px-2 py-0.5 rounded font-mono uppercase border transition-all cursor-pointer ${
-                                pub.status === 'published'
-                                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                  : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                              }`}
-                              title="Haz clic para alternar el estado"
-                            >
-                              ● {pub.status === 'published' ? 'Publicado' : 'Pendiente / Encola'}
-                            </button>
-                          </div>
-
-                          {/* Channels */}
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {pub.channels.map(ch => (
-                              <span key={ch} className="text-[8px] font-black uppercase text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 rounded px-2">
-                                {ch}
-                              </span>
-                            ))}
-                          </div>
-
-                          {/* Copy snippet */}
-                          <p className="text-[11px] text-slate-400 font-sans leading-relaxed line-clamp-2 max-w-2xl bg-black/20 p-2 rounded-lg border border-white/5">
-                            {pub.copy}
-                          </p>
-                          
-                          {/* Scheduled Date */}
-                          <div className="flex items-center gap-1.5 text-[9.5px] text-slate-500 font-mono">
-                            <Clock className="w-3.5 h-3.5 text-slate-600" />
-                            <span>Programado: {new Date(pub.scheduledTime).toLocaleString()}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Side Action buttons to deal with copies straightforwardly */}
-                      <div className="flex flex-row md:flex-col gap-2 w-full md:w-auto shrink-0 pt-2 md:pt-0 border-t border-white/5 md:border-t-0">
-                        <button
-                          onClick={() => handleCopyText(pub.copy, pub.id)}
-                          className={`flex-1 md:flex-none py-2 px-3 rounded-lg text-[10px] font-bold tracking-wider uppercase transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                            copiedId === pub.id 
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' 
-                              : 'bg-white/5 text-slate-300 hover:text-white border border-white/10 hover:bg-white/15'
-                          }`}
-                        >
-                          {copiedId === pub.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                          {copiedId === pub.id ? 'COPIADO' : 'COPIAR COPY'}
-                        </button>
-
-                        <button
-                          onClick={() => handleDeletePublication(pub.id)}
-                          className="flex-1 md:flex-none py-2 px-3 bg-red-500/5 hover:bg-red-500/10 text-red-400 hover:text-red-300 border border-red-500/10 rounded-lg text-[10px] font-mono tracking-wider font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" /> BORRAR
-                        </button>
-                      </div>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-
-                {getFilteredPublications().length === 0 && (
-                  <div className="glass-panel p-20 rounded-3xl border-dashed border-white/5 text-center flex flex-col items-center justify-center bg-transparent">
-                     <div className="w-16 h-16 rounded-3xl bg-white/5 flex items-center justify-center mb-5 text-slate-600">
-                        <Calendar className="w-7 h-7" />
-                     </div>
-                     <h3 className="text-white font-bold text-base mb-1">Sin Publicaciones Agendadas</h3>
-                     <p className="text-xs text-slate-500 max-w-sm leading-relaxed">
-                       No se encontraron copys ni agendas en este canal. Ve a la sección Programador o genera copys de conversión en el Motor Creativo.
-                     </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* TAB DE BÓVEDA DE MARCAS */}
-            {activeTab === 'brands' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <AnimatePresence>
-                  {getFilteredBrands().map((brand) => (
+                ) : null
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {filteredFlyers.map((flyer, idx) => (
                     <div
-                      key={brand.id}
-                      className="glass-panel p-6 rounded-3xl border border-white/5 bg-surface-950/20 text-left space-y-4"
+                      key={flyer.id || idx}
+                      className="bg-[#0e0f18] border border-white/10 hover:border-brand-primary/50 rounded-2xl p-3 flex flex-col justify-between shadow-lg transition-all group space-y-3"
                     >
-                      <div className="flex items-start justify-between">
-                        <div className="space-y-1">
-                          <span className="text-[8px] font-mono font-black text-brand-primary px-2 py-0.5 rounded bg-brand-primary/10 border border-brand-primary/20 uppercase">
-                            {brand.methodology || 'ESTÁNDAR SPE'}
+                      <div className="space-y-2">
+                        {/* Flyer Preview Image */}
+                        <div className="w-full aspect-square rounded-xl bg-black/60 border border-white/5 relative overflow-hidden group/img">
+                          <img 
+                            src={flyer.imageUrl} 
+                            alt={flyer.headline || "Flyer"} 
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          />
+                          {flyer.badge && (
+                            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-brand-primary text-surface-950 font-black text-[9px] font-mono uppercase shadow-md">
+                              {flyer.badge}
+                            </span>
+                          )}
+                          <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-[8.5px] font-mono text-slate-300 border border-white/10">
+                            {flyer.format || '1:1'}
                           </span>
-                          <h4 className="text-base font-bold text-white uppercase tracking-wide">{brand.name}</h4>
                         </div>
-                        <span className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-slate-400">
-                          <Briefcase className="w-4 h-4" />
+
+                        {/* Details */}
+                        <div>
+                          <span className="text-[9px] font-mono text-brand-primary uppercase block font-bold">
+                            {flyer.brandName}
+                          </span>
+                          <h4 className="font-bold text-xs text-white line-clamp-1 mt-0.5">
+                            {flyer.headline || 'Flyer Publicitario'}
+                          </h4>
+                          {flyer.subtext && (
+                            <p className="text-[10px] text-slate-400 line-clamp-2 mt-0.5 leading-relaxed">
+                              {flyer.subtext}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Action Buttons */}
+                      <div className="space-y-1.5 pt-2 border-t border-white/5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const bId = flyer.brandId || selectedBrand?.id || '';
+                            onNavigateToStudio?.('flyers', bId, undefined, flyer);
+                          }}
+                          className="w-full py-1.5 px-2.5 bg-brand-primary/15 hover:bg-brand-primary text-brand-primary hover:text-surface-950 rounded-lg text-[10px] font-mono font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Editar en Estudio</span>
+                        </button>
+
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadImage(flyer.imageUrl, (flyer.brandName || 'Flyer') + '_' + (idx + 1) + '.jpg')}
+                            className="flex-1 py-1.5 px-2 bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white rounded-lg text-[10px] font-mono transition-all flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>Descargar</span>
+                          </button>
+
+                          {flyer.brandId && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteBrandFlyer(flyer.brandId!, flyer.id)}
+                              className="p-1.5 bg-rose-500/10 hover:bg-rose-500 text-rose-300 hover:text-white rounded-lg text-xs transition-colors cursor-pointer"
+                              title="Eliminar Flyer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SECTION 2: MOCKUPS & MERCHANDISING */}
+          {(activeTab === 'all' || activeTab === 'mockups') && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Box className="w-4 h-4 text-cyan-400" />
+                  <span>Producto Personalizado & Merchandising Corporativo ({filteredMockups.length})</span>
+                </h3>
+              </div>
+
+              {filteredMockups.length === 0 ? (
+                activeTab === 'mockups' ? (
+                  <div className="p-12 rounded-2xl border border-dashed border-white/10 text-center space-y-3">
+                    <Box className="w-8 h-8 text-slate-600 mx-auto" />
+                    <p className="text-xs font-bold text-slate-400">No hay producto personalizado registrados para este filtro</p>
+                    {selectedBrand && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateToStudio?.('products', selectedBrand.id, selectedBrand.logos?.[0])}
+                        className="py-2 px-4 bg-cyan-500 text-surface-950 rounded-xl text-xs font-mono font-black transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Box className="w-3.5 h-3.5" />
+                        <span>Generar Producto Personalizado para {selectedBrand.name}</span>
+                      </button>
+                    )}
+                  </div>
+                ) : null
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {filteredMockups.map((mockup, idx) => (
+                    <div
+                      key={mockup.id || idx}
+                      className="bg-[#0e0f18] border border-white/10 hover:border-cyan-500/50 rounded-2xl p-3 flex flex-col justify-between shadow-lg transition-all group space-y-3"
+                    >
+                      <div className="space-y-2">
+                        <div className="w-full aspect-square rounded-xl bg-black/60 border border-white/5 relative overflow-hidden">
+                          <img 
+                            src={mockup.imageUrl} 
+                            alt={mockup.title || "Mockup"} 
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          />
+                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-cyan-500 text-surface-950 font-black text-[9px] font-mono uppercase shadow-md">
+                            3D MERCH
+                          </span>
+                        </div>
+
+                        <div>
+                          <span className="text-[9px] font-mono text-cyan-400 uppercase block font-bold">
+                            {mockup.brandName}
+                          </span>
+                          <h4 className="font-bold text-xs text-white line-clamp-1 mt-0.5">
+                            {mockup.title || 'Artículo Promocional'}
+                          </h4>
+                        </div>
+                      </div>
+
+                      {/* Direct action: Convert mockup into a flyer */}
+                      <div className="space-y-1.5 pt-2 border-t border-white/5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const bId = mockup.brandId || selectedBrand?.id || '';
+                            onNavigateToStudio?.('flyers', bId, undefined, {
+                              imageUrl: mockup.imageUrl,
+                              headline: 'CALIDAD & DISTINCIÓN',
+                              subtext: 'Vive la experiencia oficial de nuestra marca · ' + mockup.brandName,
+                              badge: 'MERCHANDISING OFICIAL'
+                            });
+                          }}
+                          className="w-full py-1.5 px-2.5 bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-surface-950 rounded-lg text-[10px] font-mono font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>🚀 Convertir en Flyer</span>
+                        </button>
+
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadImage(mockup.imageUrl, mockup.brandName + '_mockup_' + (idx + 1) + '.jpg')}
+                            className="flex-1 py-1.5 px-2 bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white rounded-lg text-[10px] font-mono transition-all flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>Descargar</span>
+                          </button>
+
+                          {mockup.id && !mockup.id.startsWith('mockup_') && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSavedAsset(mockup.id)}
+                              className="p-1.5 bg-rose-500/10 hover:bg-rose-500 text-rose-300 hover:text-white rounded-lg text-xs transition-colors cursor-pointer"
+                              title="Eliminar de galería"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SECTION 3: LOGOS */}
+          {(activeTab === 'all' || activeTab === 'logos') && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-amber-400" />
+                  <span>Logotipos Oficiales ({filteredLogos.length})</span>
+                </h3>
+              </div>
+
+              {filteredLogos.length === 0 ? (
+                activeTab === 'logos' ? (
+                  <div className="p-12 rounded-2xl border border-dashed border-white/10 text-center space-y-3">
+                    <Palette className="w-8 h-8 text-slate-600 mx-auto" />
+                    <p className="text-xs font-bold text-slate-400">No hay logotipos guardados para esta marca</p>
+                  </div>
+                ) : null
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                  {filteredLogos.map((logo, idx) => (
+                    <div
+                      key={logo.id || idx}
+                      className="bg-[#0e0f18] border border-white/10 hover:border-amber-400/50 rounded-2xl p-2.5 flex flex-col justify-between shadow-lg transition-all group space-y-2"
+                    >
+                      <div className="w-full aspect-square rounded-xl bg-black/60 border border-white/5 p-2 flex items-center justify-center relative overflow-hidden">
+                        <img src={logo.url} alt="Logo" className="w-full h-full object-contain" />
+                        {logo.isPrimary && (
+                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-amber-400 text-surface-950 font-black text-[8px] font-mono uppercase">
+                            Principal
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-[9px] font-mono text-slate-400 uppercase block truncate">
+                          {logo.brandName}
                         </span>
                       </div>
 
-                      <p className="text-xs text-slate-400 leading-relaxed max-w-xl line-clamp-4">
-                        {brand.description}
-                      </p>
+                      {/* Direct actions */}
+                      <div className="space-y-1 pt-1 border-t border-white/5">
+                        <button
+                          type="button"
+                          onClick={() => onNavigateToStudio?.('flyers', logo.brandId, logo.url)}
+                          className="w-full py-1 px-1.5 bg-brand-primary/15 hover:bg-brand-primary text-brand-primary hover:text-surface-950 rounded text-[9px] font-mono font-bold transition-all flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Sparkles className="w-2.5 h-2.5" />
+                          <span>Usar en Flyer</span>
+                        </button>
 
-                      {/* Display Logos inside Brand Vault if available */}
-                      {brand.logos && brand.logos.length > 0 && (
-                        <div className="space-y-1.5 border-t border-white/5 pt-3">
-                          <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest font-mono">Logotipos / Identificadores</span>
-                          <div className="flex flex-wrap gap-2">
-                            {brand.logos.map((logoUrl, lIdx) => (
-                              <div key={lIdx} className="w-10 h-10 bg-slate-900 rounded-lg p-1 border border-white/10 flex items-center justify-center overflow-hidden">
-                                <img src={logoUrl} alt="Logo" className="w-full h-full object-contain" referrerPolicy="no-referrer" />
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => onNavigateToStudio?.('products', logo.brandId, logo.url)}
+                          className="w-full py-1 px-1.5 bg-cyan-500/15 hover:bg-cyan-500 text-cyan-300 hover:text-surface-950 rounded text-[9px] font-mono font-bold transition-all flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Box className="w-2.5 h-2.5" />
+                          <span>Producto Personalizado</span>
+                        </button>
+                      </div>
                     </div>
                   ))}
-                </AnimatePresence>
+                </div>
+              )}
+            </div>
+          )}
 
-                {getFilteredBrands().length === 0 && (
-                  <div className="col-span-2 glass-panel p-20 rounded-3xl border-dashed border-white/5 text-center flex flex-col items-center justify-center bg-transparent">
-                     <div className="w-16 h-16 rounded-3xl bg-white/5 flex items-center justify-center mb-5 text-slate-600">
-                        <Briefcase className="w-7 h-7" />
-                     </div>
-                     <h3 className="text-white font-bold text-base mb-1">Bóveda Vacía</h3>
-                     <p className="text-xs text-slate-500 max-w-sm leading-relaxed">
-                       No hay marcas registradas. Ve a la pestaña del Gestor del Baúl para subir tus marcas, logos y materiales corporativos.
-                     </p>
-                  </div>
-                )}
+          {/* SECTION 4: COPYS & TEXTS */}
+          {(activeTab === 'all' || activeTab === 'copys') && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-purple-400" />
+                  <span>Copys y Textos Publicitarios ({filteredCopys.length})</span>
+                </h3>
               </div>
-            )}
-          </div>
+
+              {filteredCopys.length === 0 ? (
+                activeTab === 'copys' ? (
+                  <div className="p-12 rounded-2xl border border-dashed border-white/10 text-center space-y-3">
+                    <MessageSquare className="w-8 h-8 text-slate-600 mx-auto" />
+                    <p className="text-xs font-bold text-slate-400">No hay copys registrados para esta marca</p>
+                  </div>
+                ) : null
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {filteredCopys.map((pub) => (
+                    <div
+                      key={pub.id}
+                      className="bg-[#0e0f18] border border-white/10 hover:border-purple-400/40 rounded-2xl p-4 flex flex-col justify-between shadow-lg transition-all space-y-3"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[9px] font-mono font-bold text-purple-400 uppercase bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">
+                            {pub.brandName || 'Campaña'}
+                          </span>
+                          <span className="text-[9px] font-mono text-slate-500">
+                            {new Date(pub.scheduledTime).toLocaleDateString()}
+                          </span>
+                        </div>
+
+                        <h4 className="text-xs font-bold text-white uppercase tracking-wide">
+                          {pub.title}
+                        </h4>
+
+                        <p className="text-[11px] text-slate-300 font-sans leading-relaxed bg-black/40 p-3 rounded-xl border border-white/5 whitespace-pre-line">
+                          {pub.copy}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-white/5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyText(pub.copy, pub.id)}
+                          className="py-1.5 px-3 rounded-lg text-[10px] font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white"
+                        >
+                          {copiedId === pub.id ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                          <span>{copiedId === pub.id ? 'Copiado' : 'Copiar Texto'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePublication(pub.id)}
+                          className="p-1.5 text-slate-500 hover:text-rose-400 transition-colors cursor-pointer"
+                          title="Eliminar Copy"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

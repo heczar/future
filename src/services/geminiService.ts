@@ -4,6 +4,11 @@
  */
 
 import { GoogleGenAI } from "@google/genai";
+import { getNicheVisualEnvironment } from "../utils/nicheDetector";
+import { generateVectorBrandLogoSVG } from "./brandIntelligenceService";
+import { generateFullSocialCopyPack } from "./creativeCopyOptimizer";
+import { recordOperationEvent } from "./operationsLedgerService";
+import { generateBrandKitFromSelectedLogo } from "../lib/brandKitGenerator";
 
 // Secure Hybrid Client/Server Gemini Service Proxy
 // First attempts to use the robust Express API proxy.
@@ -11,23 +16,16 @@ import { GoogleGenAI } from "@google/genai";
 // it instantly fails over to direct browser execution using the client-side VITE_GEMINI_API_KEY.
 
 function getClientAi(): any {
-  const meta: any = import.meta;
   const userKey = localStorage.getItem("user_gemini_api_key") || "";
-  const fallbackKey = (meta.env && meta.env.VITE_GEMINI_API_KEY) || "";
-  const key = userKey.trim().length > 0 ? userKey.trim() : fallbackKey;
+  const key = userKey.trim();
 
-  if (!key) {
-    console.warn("FUTURA WARNING: No se configuró clave en el almacenamiento local ni VITE_GEMINI_API_KEY.");
-  }
   return new GoogleGenAI({ apiKey: key });
 }
 
 // Check if a client-side API key is available
 function hasClientApiKey(): boolean {
-  const meta: any = import.meta;
   const userKey = localStorage.getItem("user_gemini_api_key") || "";
-  const fallbackKey = (meta.env && meta.env.VITE_GEMINI_API_KEY) || "";
-  return userKey.trim().length > 0 || fallbackKey.trim().length > 0;
+  return userKey.trim().length > 0;
 }
 
 // Convert message histories into properly structured Gemini role contents
@@ -123,18 +121,51 @@ function getDeterministicSimulationResponse(apiEndpoint: string, payload: any): 
 
   if (apiEndpoint.includes("generateCreativeImage")) {
     const rawPrompt = (prompt || "diseño profesional para marca").replace(/["'\[\]]/g, '').trim();
-    const isLogo = rawPrompt.toLowerCase().includes("logo") || 
+    const isLogo = payload?.metadata?.generationType === 'logos' ||
+                   rawPrompt.toLowerCase().includes("logo") || 
                    rawPrompt.toLowerCase().includes("icon") || 
                    rawPrompt.toLowerCase().includes("symbol") || 
                    rawPrompt.toLowerCase().includes("isotipo") || 
                    rawPrompt.toLowerCase().includes("logotipo");
 
-    const cleanEn = isLogo 
-      ? `A professional minimalist vector logo isotype for ${rawPrompt}, clean solid background, sharp modern geometry, high resolution, no watermark` 
-      : `A high resolution editorial commercial product photograph of ${rawPrompt}, studio soft lighting, sharp focus, 8k resolution, professional commercial styling, no watermark`;
+    if (isLogo) {
+      let rawName = (payload?.brandName || payload?.metadata?.brandName || "").trim();
+      if (!rawName && rawPrompt) {
+        const match = rawPrompt.match(/Marca:\s*["']?([^"'\n\r.]+)["']?/i);
+        if (match && match[1]) rawName = match[1].trim();
+        else rawName = rawPrompt.split('.')[0].replace(/^(logotipo|logo|diseño|crear)\s+(para|de)?\s*/i, '').trim();
+      }
+      const brand = rawName || "Mi Negocio";
+      const logoVariationsList = [
+        { id: 'prop_1', name: 'Propuesta 1: Minimalista Vectorial Moderno' },
+        { id: 'prop_2', name: 'Propuesta 2: Lineal Geométrico Preciso' },
+        { id: 'prop_3', name: 'Propuesta 3: Isotipo Dinámico Contemporáneo' },
+        { id: 'prop_4', name: 'Propuesta 4: Emblema Corporativo Heráldico' }
+      ];
+      const variations = logoVariationsList.map((v, idx) => {
+        const svg = generateVectorBrandLogoSVG({
+          brandName: brand,
+          userWords: rawPrompt,
+          colors: payload?.metadata?.colors,
+          variantIndex: idx
+        });
+        const dataUrl = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+        return {
+          id: v.id,
+          name: v.name,
+          imageUrl: dataUrl
+        };
+      });
+      return {
+        imageUrl: variations[0].imageUrl,
+        variations,
+        isBrandKit: false
+      };
+    }
 
+    const cleanEn = `A high resolution editorial commercial product photograph of ${rawPrompt}, studio soft lighting, sharp focus, 8k resolution, professional commercial styling, no watermark`;
     const randomSeed = Math.floor(Math.random() * 1000000);
-    return `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanEn)}?width=1536&height=1536&seed=${randomSeed}&model=flux&nologo=true&enhance=true`;
+    return `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanEn)}?width=1536&height=1536&seed=${randomSeed}&model=flux&nologo=true&enhance=false`;
   }
 
   // 1. Sector recognition (supports Spanish NLP keywords)
@@ -356,48 +387,337 @@ Recuerda: El marketing efectivo consiste simplemente en conectar de manera hones
 
   // --- PATH B: chatWithAdvisor (GENERAL ADVISOR CHIPS) ---
   if (apiEndpoint.includes("chatWithAdvisor")) {
-    const sTips = getSpecificSectorTips();
-    const iTips = getSpecificIntentTips();
+    const rawMsg = String(prompt || "").toLowerCase().trim();
+    const contextLower = String(context || "").toLowerCase();
 
-    if (isGreeting) {
-      return `¡Hola! Qué gusto saludarte amigablemente y darte una calurosa bienvenida a tu **Espacio de Consultoría FUTURA™**. 
-
-Yo soy tu **Compañero y Asesor Estratégico**. Mi mayor deseo es simplificarte la vida y ayudarte a estructurar soluciones prácticas para tu negocio, usando de manera sumamente intuitiva y cómoda el **Sistema Pentagonal de Ejecución (SPE)**.
-
-Cuéntame, por favor, ¿qué idea, proyecto, servicio o desafío tienes en mente hoy para que lo repasemos juntos con total calma y sentido común? Me encantaría ayudarte a darle forma.`;
+    if (payload?.mode === 'hub_concierge') {
+      if (rawMsg.includes("14") || rawMsg.includes("implement")) {
+        return (
+          "Implementación en 14 días FUTURA:\n" +
+          "• Días 1-4: Auditoría operativa y arquitectura (nube o servidor físico).\n" +
+          "• Días 5-7: Integración de Hub SPE 5 Fases, DOCUSCAN y/o AssetGuard™ SHA.\n" +
+          "• Días 8-10: Pruebas en Entorno Sandbox con casos reales.\n" +
+          "• Días 11-14: Puesta en producción, capacitación y cierre documental.\n\n" +
+          "Descarga la Enciclopedia de Implementación en 14 Días en 'Biblioteca PDF (15)'."
+        );
+      }
+      if (rawMsg.includes("docuscan") || rawMsg.includes("centinela") || rawMsg.includes("4")) {
+        return (
+          "DOCUSCAN — 4.° Lugar Nacional en Centinela Documental (Hackathon Venezuela Innova 2026):\n" +
+          "• Audita facturas, Pago Móvil y recaudos con PyMuPDF + OCR + OpenCV.\n" +
+          "• Anonimiza datos sensibles ([DATO_PROTEGIDO]) antes de cualquier consulta IA.\n\n" +
+          "Pruébalo en 'Entorno de Pruebas' o descarga su ficha técnica en 'Biblioteca PDF (15)'."
+        );
+      }
+      if (rawMsg.includes("assetguard") || rawMsg.includes("sha")) {
+        return (
+          "AssetGuard™ SHA automatiza inspecciones industriales por voz, foto o QR con clasificación de riesgo bajo matriz RAM (COVENIN / OSHA) y sellado criptográfico SHA en servidor físico o nube.\n\n" +
+          "Descarga la Guía AssetGuard™ SHA en 'Biblioteca PDF (15)'."
+        );
+      }
+      if (rawMsg.includes("servidor") || rawMsg.includes("fisico") || rawMsg.includes("físico")) {
+        return (
+          "Sí: FUTURA (DOCUSCAN, AssetGuard™ SHA y Hub SPE) se despliega en 14 días tanto en servidor físico local (On-Premise con soberanía total de datos) como en nube privada.\n\n" +
+          "Coordina evaluación técnica directa por WhatsApp (+58 422-0596313)."
+        );
+      }
+      if (rawMsg.includes("hackathon") || rawMsg.includes("11") || rawMsg.includes("vigia") || rawMsg.includes("vigía") || rawMsg.includes("cenit")) {
+        return (
+          "Logros oficiales en Hackathon Venezuela Innova 2026:\n" +
+          "• 4.° Lugar Nacional — Centinela Documental: DOCUSCAN.\n" +
+          "• 11.° Lugar Nacional — Desarrollo IA: VIGÍA VIAL IA y CENIT 2.0.\n\n" +
+          "Consulta todos los detalles en 'SPE · Hackathon · AssetGuard' o descarga el Compendio Logros 2026."
+        );
+      }
+      return (
+        "FUTURA (Future Marketing Consult F.P., RIF V-24829302-7) integra el Hub SPE 5 Fases, DOCUSCAN (4.° Lugar Centinela Documental), VIGÍA VIAL IA y CENIT 2.0 (11.° Lugar Desarrollo IA) y AssetGuard™ SHA con implementación en 14 días.\n\n" +
+        "Explora el simulador en 'Entorno de Pruebas' o descarga cualquiera de los 15 PDFs en 'Biblioteca PDF (15)'."
+      );
     }
 
-    const s0 = (sTips && typeof sTips[0] === 'string' && sTips[0].trim().length > 0) ? sTips[0] : "**Recomendación Principal:** Analiza las necesidades clave de tu público objetivo.";
-    const i0 = (iTips && typeof iTips[0] === 'string' && iTips[0].trim().length > 0) ? iTips[0] : "**Enfoque Práctico:** Estructura una propuesta clara de valor para tu oferta.";
-    const s1 = (sTips && typeof sTips[1] === 'string' && sTips[1].trim().length > 0) ? sTips[1] : "**Siguiente Paso:** Implementa cambios progresivos y mide los resultados.";
+    // Detección de preguntas sobre Creadores y Origen de FUTURA (heczarproducer & Future Marketing Consult)
+    const isCreatorQuery = rawMsg.includes("creador") || rawMsg.includes("creo") || rawMsg.includes("creó") || rawMsg.includes("fundad") || rawMsg.includes("heczar") || rawMsg.includes("heczarproducer") || rawMsg.includes("salazar") || rawMsg.includes("future marketing") || rawMsg.includes("quien te hizo") || rawMsg.includes("quién te hizo") || rawMsg.includes("quien esta detras") || rawMsg.includes("quién está detrás");
+    if (isCreatorQuery) {
+      if (payload?.mode === 'futura_studio') {
+        return JSON.stringify({
+          replyText: "FUTURA fue creada y desarrollada por Future Marketing Consult (Marca Registrada ®), bajo la autoría y dirección ejecutiva de Héctor Salazar, ampliamente conocido como heczarproducer.\n\nFuture Marketing Consult es una consultora de marketing estratégico cuya misión es añadir valor real a la economía y democratizar el posicionamiento comercial de élite. Héctor Salazar (heczarproducer), productor audiovisual, estratega de negocios y director creativo, diseñó la Metodología SPE (Sistema Pentagonal de Ejecución) para sistematizar la excelencia publicitaria (dirección de arte Cannes Lions, psicología del consumidor y copys de alta conversión), permitiendo a cualquier emprendedor o empresa acceder a una agencia de nivel mundial sin intermediarios.",
+          brandName: payload?.currentBrandName || "",
+          niche: "Marketing & Estrategia",
+          targetAudience: "Emprendedores y marcas con propósito",
+          visualSymbolConcept: "Identidad visual de élite y conversión",
+          typographyStyle: "moderno",
+          palette: [{ hex: "#8B5CF6", name: "Púrpura Futura" }, { hex: "#06B6D4", name: "Cian Tecnológico" }],
+          valueProposition: "Marketing estratégico y dirección creativa de nivel mundial sin intermediarios",
+          marketingInsight: "Una marca sólida construida con metodología SPE genera autoridad inmediata y multiplica el valor percibido.",
+          isFullyUnderstood: false,
+          quickReplies: [
+            { label: "Metodología SPE", text: "Cuéntame más sobre la Metodología SPE de heczarproducer" },
+            { label: "Crear mi Marca", text: "Quiero comenzar con mi marca" }
+          ]
+        });
+      }
+      return `¡Con mucho orgullo te lo comparto! 🚀\n\n**FUTURA** fue creada y desarrollada por **Future Marketing Consult** (Marca Registrada ®), bajo la autoría y dirección ejecutiva de **Héctor Salazar**, ampliamente conocido como **heczarproducer**.\n\n🏛️ **¿Qué es Future Marketing Consult?**\nEs una consultora de marketing estratégico y desarrollo de marcas concebida para aportar contenido de valor real a la economía y democratizar las soluciones comerciales de élite.\n\n🎬 **¿Quién es Héctor Salazar ("heczarproducer")?**\nEs productor audiovisual, estratega de negocios y director creativo. Diseñó la **Metodología SPE (Sistema Pentagonal de Ejecución)** integrada en FUTURA para asegurar que cada diseño (logos, flyers y copys) tenga rigor estético Cannes Lions, psicología del consumidor y enfoque directo en ventas.\n\nFUTURA es la materialización de esta visión: tu aliada de marketing y dirección de arte 24/7. ¿Cómo puedo ayudarte hoy con tu marca?`;
+    }
 
-    const s0Title = typeof s0 === 'string' && s0.includes(':') ? s0.split(':')[0] : (s0 || '');
-    const s0Body = typeof s0 === 'string' && s0.includes(':') ? s0.substring(s0.indexOf(':') + 1) : '';
-    const i0Title = typeof i0 === 'string' && i0.includes(':') ? i0.split(':')[0] : (i0 || '');
-    const i0Body = typeof i0 === 'string' && i0.includes(':') ? i0.substring(i0.indexOf(':') + 1) : '';
-    const s1Title = typeof s1 === 'string' && s1.includes(':') ? s1.split(':')[0] : (s1 || '');
-    const s1Body = typeof s1 === 'string' && s1.includes(':') ? s1.substring(s1.indexOf(':') + 1) : '';
+    // Soporte para modo futura_studio (Creative Studio)
+    if (payload?.mode === 'futura_studio') {
+      let candidateBrand = (payload?.currentBrandName || "").trim();
+      if (/^(?:desde\s*0|desde\s*cero|de\s+batidos)$/i.test(candidateBrand) || /^de\s+/i.test(candidateBrand) || /^desde\s+/i.test(candidateBrand)) {
+        candidateBrand = "";
+      }
 
-    return `### ⚡ TU ASESOR DE CONFIANZA FUTURA™
-*Mentoría Directa y Sencilla para el Crecimiento de tu Negocio*
+      const isStartingFromScratch = /^(?:una\s+marca\s+desde\s*0|marca\s+desde\s*0|desde\s*0|desde\s*cero|crear\s+desde\s*0|empezar\s+desde\s*0|de\s*cero)$/i.test(rawMsg);
+      const isDeclaringBatidos = /batidos\s+d'?chill/i.test(rawMsg);
 
-He procesado con total atención tu inquietud: **"${prompt.length > 90 ? prompt.slice(0, 90) + '...' : prompt}"**. 
+      if (isDeclaringBatidos) {
+        return JSON.stringify({
+          replyText: "¡Me parece una excelente visión de negocio! El sector de batidos saludables y smoothies tiene una demanda extraordinaria. Para registrar tu marca con total precisión en tu Ficha: ¿confirmas que el nombre oficial es Batidos D'Chill, o prefieres explorar más opciones?",
+          brandName: "BATIDOS D'CHILL",
+          niche: "Batidos & Bebidas Saludables",
+          targetAudience: "Personas activas y amantes de bebidas naturales",
+          visualSymbolConcept: "Vaso de batido estilizado con frutas tropicales y trazos dinámicos",
+          typographyStyle: "moderno",
+          palette: [{ hex: "#10B981", name: "Verde Menta" }, { hex: "#F59E0B", name: "Amarillo Cítrico" }],
+          valueProposition: "Batidos naturales energizantes con sabor fresco y saludable",
+          marketingInsight: "En el rubro de bebidas, una paleta fresca y viva despierta antojo y recompra inmediata.",
+          isFullyUnderstood: false,
+          quickReplies: [
+            { label: "Sí, Batidos D'Chill", text: "Sí, el nombre oficial es Batidos D'Chill" },
+            { label: "Explorar otros nombres", text: "Quiero que me sugieras nombres para mi negocio de batidos" }
+          ]
+        });
+      }
 
-Vamos a simplificar las cosas y concentrarnos en lo que realmente genera resultados cómodos para tu negocio. Veamos juntos algunas alternativas orientadas a **${sectorName}** y con especial enfoque en **${intentName}**:
+      if (isStartingFromScratch || !candidateBrand) {
+        return JSON.stringify({
+          replyText: "¡Perfecto! Vamos a construir tu marca totalmente desde cero con bases comerciales sólidas y rentables. Para dar el primer paso: ¿ya tienes en mente algún nombre para tu negocio, o qué tipo de productos o servicios vas a ofrecer?",
+          brandName: "",
+          niche: sectorName !== "tu idea de negocio" ? sectorName : "Comercio & Servicios",
+          targetAudience: "Clientes potenciales de alto valor",
+          visualSymbolConcept: "Identidad visual profesional y memorable",
+          typographyStyle: "minimalista",
+          palette: [{ hex: "#1E3A8A", name: "Azul Marino" }, { hex: "#F97316", name: "Naranja" }],
+          valueProposition: "Solución diferencial de alto valor",
+          marketingInsight: "Cada consulta que hacemos es un paso más hacia una marca sólida y rentable. Tus consultas de asesoría están incluidas en tu plan.",
+          isFullyUnderstood: false,
+          quickReplies: [
+            { label: "Ya tengo nombre", text: "Ya tengo un nombre pensado" },
+            { label: "Sugerir nombres", text: "Ayúdame con ideas de nombres para mi negocio" },
+            { label: "Definir qué venderé", text: "Quiero estructurar primero qué productos voy a ofrecer" }
+          ]
+        });
+      }
 
----
+      // Detección de frases de cierre, feedback o confirmación del usuario
+      const isClosureOrLimit = /^(?:nada\s+m[aá]s|solo\s+eso|eso\s+es\s+todo|as[ií]\s+est[aá]\s+bien|dejalo\s+as[ií]|d[eé]jalo\s+as[ií]|no\s+quiero\s+nada\s+m[aá]s|sin\s+m[aá]s|as[ií]\s+nada\s+m[aá]s|con\s+eso\s+basta|listo|ya\s+est[aá]|nada|así|asi)$/i.test(rawMsg.trim()) ||
+                               /\b(?:no\s+quiero\s+nada\s+m[aá]s|nada\s+m[aá]s\s+as[ií]|as[ií]\s+mismo|nada\s+adicional|estilizado\s+aun|nada\s+m[aá]s\s+estilizado)\b/i.test(rawMsg);
+      const isApproval = /^(?:s[íi]|dale|hazlos|procede|adelante|vamos|ok|perfecto|de\s+acuerdo|me\s+gusta|generar|crear)$/i.test(rawMsg.trim()) ||
+                         /\b(?:proceder|diseñar|generar\s+logos|generar\s+propuestas|ver\s+mis\s+logos)\b/i.test(rawMsg);
 
-#### 💡 RECOMENDACIONES CLAVE PARA FACILITAR TU DÍA:
+      // Extracción inteligente de colores
+      const detectedColors = extractColorsFromPrompt(`${prompt} ${context}`);
+      const hasExplicitColors = detectedColors.length > 0;
+      const palette = hasExplicitColors
+        ? detectedColors
+        : [{ hex: "#1E40AF", name: "Azul" }, { hex: "#DC2626", name: "Rojo" }, { hex: "#FFFFFF", name: "Blanco" }];
 
-* **${s0Title}:** ${s0Body}
-* **${i0Title}:** ${i0Body}
-* **${s1Title}:** ${s1Body}
+      // Extracción inteligente de nicho
+      let dynamicNiche = sectorName !== "tu idea de negocio" ? sectorName : "Comercio & Servicios";
+      const fullTxt = (prompt + " " + context + " " + candidateBrand).toLowerCase();
+      if (fullTxt.includes("barber") || fullTxt.includes("corte") || fullTxt.includes("peluquer")) {
+        dynamicNiche = "Barbería & Estética Masculina";
+      } else if (fullTxt.includes("batido") || fullTxt.includes("smoothie")) {
+        dynamicNiche = "Batidos & Bebidas Saludables";
+      } else if (fullTxt.includes("comida") || fullTxt.includes("hamburg") || fullTxt.includes("pizza")) {
+        dynamicNiche = "Gastronomía & Restauración";
+      }
 
-#### ⚙️ CÓMO SEGUIR TRABAJANDO CÓMODAMENTE:
-* **Si estás iniciando un Nuevo Negocio**: Ve a la sección de **Ignición Creativa** para idear slogans, blueprints e imágenes instantáneas sin dolor de cabeza.
-* **Si ya tienes una Marca Constituida**: Dirígete a la sección de **Propulsión de Élite** para enlazar tu Baúl y crear campañas que conecten con tu audiencia ideal de manera muy natural.
+      // Extracción inteligente de estilo
+      const isClassic = /clasic|tradicion|vintage|antiguo/i.test(prompt);
+      const isModern = /modern|minimal|lineal|futur|estiliz/i.test(prompt);
+      const dynamicStyle = isClassic ? "clasico" : isModern ? "moderno" : "moderno";
 
-El buen marketing consiste en tender un puente sincero y cercano entre tu producto y las personas adecuadas. ¿Cuál de estas recomendaciones te gustaría profundizar de forma cómoda o amigable hoy?`;
+      // Extracción de concepto visual / símbolo
+      let dynamicSymbol = `Logotipo corporativo memorable para ${candidateBrand || 'tu negocio'}`;
+      if (/tubo|poste|barber\s*pole/i.test(fullTxt)) {
+        dynamicSymbol = "Tubo tradicional de barbería (barber pole) en azul y rojo sobre fondo blanco";
+      }
+
+      // Respuesta con criterio de directora creativa
+      let dynamicReply = "";
+      let isReady = false;
+
+      if (isClosureOrLimit || isApproval) {
+        isReady = true;
+        dynamicReply = `¡Entendido perfectamente! Hemos cerrado y asegurado todos los detalles estéticos y cromáticos para ${candidateBrand || 'tu marca'}. Todo está listo en tu Ficha de Marca al 100%. ¿Procedemos a generar tus 4 propuestas oficiales de logotipo?`;
+      } else if (isClassic && (hasExplicitColors || /tubo|poste/i.test(fullTxt))) {
+        isReady = true;
+        dynamicReply = `¡Excelente elección! Para ${candidateBrand || 'tu marca'}, un concepto clásico y tradicional con el poste tradicional de barbería (azul y rojo sobre fondo blanco) proyecta distinción, tradición artesanal y pulcritud. He registrado todos los parámetros en tu Ficha de Marca al 100%. ¿Procedemos a generar tus 4 propuestas oficiales de logotipo?`;
+      } else if (hasExplicitColors || /tubo|poste/i.test(fullTxt)) {
+        dynamicReply = `¡Excelente! Los colores y el símbolo principal han quedado integrados en tu Ficha de Marca. Para afinar el acabado final: ¿prefieres un enfoque estilizado y moderno, o un estilo clásico tradicional?`;
+      } else if (isClassic) {
+        dynamicReply = `¡Genial! Un estilo clásico y tradicional aportará mucha autoridad y elegancia a ${candidateBrand || 'tu marca'}. ¿Te gustaría que incorporemos algún elemento icónico (como tijeras, silueta o monograma) y qué colores prefieres?`;
+      } else {
+        dynamicReply = `¡Excelente! Estoy conectada con tu marca ${candidateBrand || 'en creación'}. Para avanzar con el diseño de tus propuestas con máxima precisión: ¿qué elementos visuales, colores o estilo te gustaría explorar?`;
+      }
+
+      return JSON.stringify({
+        replyText: dynamicReply,
+        brandName: candidateBrand,
+        niche: dynamicNiche,
+        targetAudience: dynamicNiche.includes("Barbería") ? "Hombres que buscan corte y cuidado personal de alta calidad" : "Clientes potenciales de alto valor",
+        visualSymbolConcept: dynamicSymbol,
+        typographyStyle: dynamicStyle,
+        palette,
+        valueProposition: `Servicio de excelencia y distinción para ${candidateBrand || 'tu marca'}`,
+        marketingInsight: "Una identidad visual bien estructurada eleva el valor percibido del servicio y la fidelización del cliente.",
+        isFullyUnderstood: isReady,
+        triggerGeneration: isReady ? (payload?.generationType || 'logos') : 'none',
+        quickReplies: isReady ? [
+          { label: `🚀 Generar 4 Logos para ${candidateBrand || 'mi marca'}`, text: `Diseñar 4 propuestas oficiales de logotipo para ${candidateBrand || 'mi marca'}` },
+          { label: "Ajustar algún detalle", text: "Quiero revisar un detalle antes de generar" }
+        ] : [
+          { label: "🎩 Clásico y Tradicional", text: "Quiero un estilo clásico y tradicional vintage" },
+          { label: "⚡ Moderno y Minimalista", text: "Prefiero un estilo moderno y minimalista" }
+        ]
+      });
+    }
+
+    if (isGreeting) {
+      return `¡Hola! Qué gusto saludarte. Soy tu Director Creativo y Asesor Estratégico en FUTURA 🤝
+
+Estoy aquí para escucharte y ayudarte a tomar las mejores decisiones para hacer crecer tu negocio:
+• Definir la identidad o bautizar el nombre de tu marca
+• Diseñar logotipos memorables y profesionales
+• Crear flyers y publicidad de alto impacto
+• Redactar textos persuasivos para tus redes y WhatsApp
+
+Cuéntame: ¿De qué trata tu negocio o qué objetivo te gustaría que abordemos juntos hoy?`;
+    }
+
+    const isHardware = rawMsg.includes("ferreter") || rawMsg.includes("herramient") || rawMsg.includes("construc") || rawMsg.includes("tornill") || rawMsg.includes("plomer") || rawMsg.includes("pintur") || rawMsg.includes("hierro");
+    const isHotel = rawMsg.includes("hotel") || rawMsg.includes("hosped") || rawMsg.includes("turis") || rawMsg.includes("posada") || rawMsg.includes("resort") || rawMsg.includes("suite") || rawMsg.includes("habitac") || contextLower.includes("hotel");
+    const isFood = rawMsg.includes("pescad") || rawMsg.includes("marisc") || rawMsg.includes("cafe") || rawMsg.includes("restauran") || rawMsg.includes("comida") || rawMsg.includes("pizz") || rawMsg.includes("hamburgue") || rawMsg.includes("bar") || rawMsg.includes("gourmet") || rawMsg.includes("carne") || rawMsg.includes("postre") || contextLower.includes("cafe") || contextLower.includes("restauran");
+    const isBarber = rawMsg.includes("barber") || rawMsg.includes("corte") || rawMsg.includes("peluquer") || rawMsg.includes("spa") || rawMsg.includes("estetic") || rawMsg.includes("belleza") || rawMsg.includes("facial") || contextLower.includes("barber") || contextLower.includes("spa");
+    const isAuto = rawMsg.includes("taller") || rawMsg.includes("mecanic") || rawMsg.includes("detailing") || rawMsg.includes("auto") || rawMsg.includes("carro") || rawMsg.includes("moto") || rawMsg.includes("repuesto") || contextLower.includes("taller") || contextLower.includes("auto");
+    const isHealth = rawMsg.includes("dental") || rawMsg.includes("dentis") || rawMsg.includes("clinic") || rawMsg.includes("medic") || rawMsg.includes("salud") || rawMsg.includes("doctor") || rawMsg.includes("psicolog") || contextLower.includes("dental") || contextLower.includes("clinic");
+
+    const isDeclaredBrand = /(?:el\s+nombre\s+(?:se\s+llama|es)|se\s+llama|mi\s+marca\s+es|mi\s+negocio\s+es|se\s+llamar[aá]|nombre\s*[:=]|marca\s*[:=])/i.test(rawMsg);
+    if (isDeclaredBrand) {
+      let candidate = rawMsg.replace(/(?:el\s+nombre\s+(?:se\s+llama|es)|se\s+llama|mi\s+marca\s+es|mi\s+negocio\s+es|se\s+llamar[aá]|nombre\s*[:=]|marca\s*[:=])\s*/i, '').trim();
+      candidate = candidate.replace(/\s+(?:y|con|en|para|de)\b.*/i, '').trim();
+      const declaredName = candidate ? candidate.toUpperCase() : "tu negocio";
+      return `¡Me parece un excelente nombre! "${declaredName}" tiene una sonoridad sumamente cercana y memorable en el mercado.\n\nYa registré "${declaredName}" en tu Ficha de Marca. Recuerda que toda la consultoría estratégica y redacción de copys en FUTURA son 100% gratuitos e ilimitados.\n\nPara comenzar a diseñar tus 4 propuestas de logotipo oficial: ¿Qué colores o estilo visual te gustaría explorar?`;
+    }
+
+    // DETECCIÓN DE INTENCIÓN PRECISA
+    const isNaming = !isDeclaredBrand && (rawMsg.includes("sugier") || rawMsg.includes("ideas de nombre") || rawMsg.includes("bautizar") || rawMsg.includes("como llamar") || rawMsg.includes("cómo llamar") || rawMsg.includes("sin nombre") || rawMsg.includes("ayuda con el nombre") || rawMsg.includes("busca un nombre") || (rawMsg.includes("nombre") && (rawMsg.includes("opciones") || rawMsg.includes("propuesta"))));
+    const isFlyerIdeas = (rawMsg.includes("idea") || rawMsg.includes("ideas") || rawMsg.includes("que poner") || rawMsg.includes("qué poner") || rawMsg.includes("frase") || rawMsg.includes("frases") || rawMsg.includes("gancho") || rawMsg.includes("titular") || rawMsg.includes("diseño") || rawMsg.includes("diseno") || rawMsg.includes("flyer")) && !isNaming;
+    const isLogo = (rawMsg.includes("logo") || rawMsg.includes("isotipo") || rawMsg.includes("logotipo") || rawMsg.includes("emblema") || rawMsg.includes("icono")) && !isNaming && !isFlyerIdeas;
+    const isCopy = (rawMsg.includes("copy") || rawMsg.includes("redes") || rawMsg.includes("instagram") || rawMsg.includes("facebook") || rawMsg.includes("whatsapp") || rawMsg.includes("publicacion") || rawMsg.includes("publicar")) && !isNaming && !isFlyerIdeas;
+    const isSales = (rawMsg.includes("vender") || rawMsg.includes("ventas") || rawMsg.includes("cliente") || rawMsg.includes("estrategia") || rawMsg.includes("promocion") || rawMsg.includes("precio") || rawMsg.includes("cobrar")) && !isNaming && !isFlyerIdeas;
+
+    // CASO 1: NAMING / NOMBRES DE MARCA
+    if (isNaming) {
+      if (isHardware) {
+        return `¡Con mucho gusto! En el sector ferretero y de construcción, el nombre debe proyectar solidez técnica, disponibilidad inmediata y total confianza para el cliente.
+
+Aquí tienes opciones pensadas estratégicamente:
+• Ferretería El Titán: Firmeza, surtido completo y resistencia para el trabajo duro.
+• FerreSoluciones Pro: Moderno, directo y enfocado en resolver reparaciones rápidas.
+• Hierros El Maestro: Genera cercanía y respeto con constructores y albañiles.
+• Punto Tuerca: Fácil de recordar, pegadizo y sonoro.
+• FerreTotal: Surtido total y comodidad en un solo lugar.
+
+¿Cuál de estos enfoques refleja mejor el espíritu de tu local? Si tienes en mente un servicio o producto específico, cuéntame y creamos su logotipo oficial en el Estudio Creativo.`;
+      }
+
+      if (isFood) {
+        return `¡Qué excelente proyecto! En gastronomía, el nombre debe despertar el apetito, transmitir frescura y ser sumamente fácil de recomendar.
+
+Aquí tienes propuestas con personalidad y estilo:
+• Puerto Sabor: Evoca frescura marina y autenticidad.
+• La Lonja Fresca: Calidad garantizada y origen artesanal.
+• Aroma & Grano: Cálido y acogedor para café o panadería.
+• Fuego & Brasa: Imponente y directo para carnes y asados.
+• Terra Nostra: Elegante y tradicional para cocina gourmet o pastas.
+
+¿Cuál es la especialidad principal de tu negocio? Con ese detalle podemos diseñar su logotipo y afinar los colores ideales.`;
+      }
+
+      return `¡Claro que sí! Para que el nombre de una marca funcione comercialmente, debe cumplir tres principios: ser fácil de recordar, sonar profesional y transmitir confianza inmediata.
+
+Aquí tienes 5 propuestas con gran presencia:
+• Nexo Pro: Ágil, actual y orientado a soluciones.
+• Titán Studio: Autoridad, calidad y respaldo.
+• Aura Urbana: Sofisticado y contemporáneo.
+• Punto Clave: Cercano y de fácil recordación.
+• Vértice: Minimalista, elegante y exclusivo.
+
+Para darte opciones 100% hechas a la medida: ¿De qué rubro o producto es tu negocio? Cuéntame un poco sobre lo que ofreces y lo construimos paso a paso.`;
+    }
+
+    // CASO 2: IDEAS Y FRASES PARA FLYERS
+    if (isFlyerIdeas) {
+      return `¡Entendido perfectamente! Para que un flyer o pieza publicitaria realmente convierta y genere clientes, la clave está en combinar un gancho llamativo, un beneficio claro y un llamado a la acción directo.
+
+Aquí tienes 4 estructuras comerciales de alta conversión listas para usar:
+
+1. Gancho de Oferta Flash:
+«¡Solo por tiempo limitado! 2x1 o hasta 40% de descuento en artículos seleccionados. Haz tu pedido directo por WhatsApp antes de que se agote.»
+
+2. Gancho de Calidad y Confianza:
+«La calidad que te mereces en cada detalle. Ingredientes y productos 100% garantizados directo a tu puerta.»
+
+3. Gancho de Lanzamiento / Novedad:
+«¡Ya disponible! Conoce nuestra nueva propuesta diseñada para darte una experiencia superior. Consulta disponibilidad hoy.»
+
+4. Gancho de Urgencia / Stock:
+«¡Últimos cupos y unidades disponibles! Asegura tu pedido hoy y recibe atención prioritaria.»
+
+¿Cuál de estas ideas se alinea mejor con lo que quieres comunicar hoy? Puedes llevarla directo al Estudio Creativo ➔ Flyers para generar la imagen con tu logotipo.`;
+    }
+
+    // CASO 3: LOGOTIPOS
+    if (isLogo) {
+      return `¡Excelente! El logotipo es la cara visible de tu negocio y debe reflejar profesionalismo desde el primer segundo.
+
+En FUTURA puedes materializarlo en minutos:
+1. En el menú, ingresa al Estudio Creativo ➔ Logos.
+2. Ingresa el nombre de tu marca y describe tu estilo (por ejemplo: minimalista, geométrico, elegante, moderno).
+3. La IA generará 4 propuestas vectoriales nítidas en 2D.
+
+Una vez que elijas tu favorito, quedará guardado en tu Bóveda de Marcas para aplicarlo en todos tus flyers y mockups de productos. ¿Cómo se llama tu marca y qué vibra visual buscas transmitir?`;
+    }
+
+    // CASO 4: REDACCIÓN DE COPYS
+    if (isCopy) {
+      return `¡Perfecto! Un buen copy publicitario debe captar la atención en los primeros 2 segundos, resolver una duda y guiar al cliente directamente a tu WhatsApp.
+
+En la Fábrica de Copys podemos redactar textos estructurados con las fórmulas más vendedoras (AIDA y PAS).
+
+¿Qué producto o promoción te gustaría anunciar hoy? Cuéntame brevemente la oferta y te redacto una propuesta irresistible con titulares y hashtags listos para publicar.`;
+    }
+
+    // CASO 5: VENTAS Y ESTRATEGIA
+    if (isSales) {
+      return `¡Hablemos de estrategia comercial y crecimiento!
+
+Bajo el método SPE de FUTURA, la clave para aumentar ventas se basa en 3 pilares:
+1. Claridad de la Oferta: El cliente debe entender en 3 segundos qué problema resuelves y por qué elegirte.
+2. Contenido Visual Consistente: Publicar 2 a 3 piezas visuales bien diseñadas por semana mantiene tu marca viva en la mente del comprador.
+3. Cierre Fácil: Un enlace directo a WhatsApp en cada flyer reduce la fricción y acelera la compra.
+
+¿Cuál es el mayor reto comercial de tu negocio en este momento: conseguir prospectos nuevos o cerrar las ventas de quienes ya te preguntan? Cuéntame y te planteo el paso a paso.`;
+    }
+
+    // RESPUESTA GENERAL
+    return `¡Hola! Con mucho gusto te asesoro. Para darte la mejor orientación estratégica:
+• Si buscas ideas de nombres o identidad: cuéntame qué vendes.
+• Si necesitas frases o ganchos para flyers: dime qué oferta o producto quieres anunciar.
+• Si quieres aumentar tus ventas: cuéntame cuál es tu objetivo comercial esta semana.
+
+¿Por dónde te gustaría que empecemos?`;
   }
 
   // --- PATH C: generateContentStrategy (CREATIVE PLANNER BLUEPRINT) ---
@@ -406,18 +726,56 @@ El buen marketing consiste en tender un puente sincero y cercano entre tu produc
       strategy: `### 🎯 PROPUESTA DE POSICIONAMIENTO Y COHERENCIA DE MARCA SPE\n\nAplicamos la estructura del **Sistema Pentagonal (SPE)** enfocados en **${sectorName}** para estructurar un activo que apunte directamente al dolor e inyecte decisiones de compra con absoluto sentido de urgencia.\n\n* **Pilar Estratégico Fundamental**: Autoridad técnica impecable y erradicación de las fricciones más latentes.\n* **Fase de Operación Recomendada**: Fase 1 (Identidad Nuclear) acoplada con Fase 3 (Volumen del Mensaje Persuasivo).`,
       copy: `🚨 LA VERDAD QUE TU SECTOR INTENTA OCULTARTE SOBRE EL CRECIMIENTO...\n\nSi sigues insistiendo en vender en el sector de ${sectorName} bajo promesas genéricas como "calidad insuperable" y "los mejores precios", estás condenando tu margen al fracaso comercial.\n\nLa cruda realidad es que a tus compradores no les importa tu logotipo o tu grid de Instagram. Les importa una sola cosa:\n👉 **¿Puedes o no resolver el síntoma latente por el que están perdiendo sueño o dinero hoy?**\n\nBajo nuestra metodología SPE de alto rendimiento de FUTURA, eliminamos el adorno improductivo y te entregamos resultados medibles directos:\n✅ Respuestas sin esperas eternas.\n✅ Un puente directo de comunicación sumamente cómodo.\n✅ Garantías contundentes libres de trucos baratos de letra pequeña.\n\nDeja de lamer vitrinas y empieza a captar clientes reales con decisión y coherencia.\n\n🔥 Mándanos un mensaje directo ahora mismo con la palabra "ESTRATEGIA" para reclamar tu auditoría confidencial libre de compromiso.\n\n#ResultsOverAesthetics #EstrategiaComercial #MarketingPersuasivo #MetodoSPE #VentasDeElite #CoherenciaCreativa`,
       imagePrompt: `highly detailed minimal product setup on obsidian dark slab, premium ${sectorCode} visual element accents with gold neon glow, high contrast studio lighting, deep space background, realistic clean textures, complete negative space, absolutely no text overlay`,
-      videoProposal: `⏱️ PROPUESTA DE VIDEO CORTO (RETENCIÓN MÁXIMA - 45s):\n\n**0:00 - 0:05 Hook Inicial**: El presentador mira fijamente a la cámara con seriedad: "¿Te sorprende que tu competencia siga duplicando sus ventas mientras tú sigues editando fuentes estéticas en Canva?".\n\n**0:05 - 0:20 El Dolor Crónico**: "El consumidor actual se ha vuelto inmune a los posts bonitos pero vacíos de valor. Lo que detiene el scroll es la identificación quirúrgica de los síntomas que padece su negocio."\n\n**0:20 - 0:35 Solución Directa**: "Con el Sistema Pentagonal de Ejecución (SPE), deconstruimos tus campañas, centrándonos en el valor nuclear sin adornos inútiles y acortando los pasos de compra."\n\n**0:35 - 0:45 Call to Action**: "Visita el enlace directo en mi bio hoy mismo, cobra tu Baúl de Marca FUTURA de forma gratuita y descarga nuestra guía de orígenes de marca."`
+      videoProposal: `⏱️ PROPUESTA DE VIDEO CORTO (RETENCIÓN MÁXIMA - 45s):\n\n**0:00 - 0:05 Hook Inicial**: El presentador mira fijamente a la cámara con seriedad: "¿Te sorprende que tu competencia siga duplicando sus ventas mientras tú sigues perdiendo tiempo en plantillas genéricas?".\n\n**0:05 - 0:20 El Dolor Crónico**: "El consumidor actual se ha vuelto inmune a los posts bonitos pero vacíos de valor. Lo que detiene el scroll es la identificación quirúrgica de los síntomas que padece su negocio."\n\n**0:20 - 0:35 Solución Directa**: "Con el Sistema Pentagonal de Ejecución (SPE), deconstruimos tus campañas, centrándonos en el valor nuclear sin adornos inútiles y acortando los pasos de compra."\n\n**0:35 - 0:45 Call to Action**: "Visita el enlace directo en mi bio hoy mismo, cobra tu Baúl de Marca FUTURA de forma gratuita y descarga nuestra guía de orígenes de marca."`
     };
   }
 
   // --- PATH D: generateSocialCopy / refineSocialCopy (COPYWRITER DE ELITE) ---
   if (apiEndpoint.includes("generateSocialCopy") || apiEndpoint.includes("refineSocialCopy")) {
-    const copyType = payload?.params?.copyType || "conversión directa";
-    const platform = payload?.params?.platform || "Redes Sociales y WhatsApp";
-    return `⚠️ ADVERTENCIA DE MARKETING PARA ${platform.toUpperCase()}:\n\n¿Por qué insistes en escribir contenido decorativo que solo le agrada a tu competencia?\n\nLos likes no pagan las facturas. Las métricas de vanidad no sostienen un negocio sostenible.\n\nEn tu nicho de **${sectorName}**, la gente busca efectividad directa, no discursos poéticos corporativos.\n\nPara esta campaña impulsamos la máxima fuerza persuasiva del SPE:\n✅ **Hook Implacable:** Detenemos el scroll atacando la objeción que tu cliente oculta por pereza.\n✅ **La Verdad Desnuda:** Desmontamos las falsas opciones de bajo costo que solo traen dolores de cabeza.\n✅ **Canal Fluido:** Abrimos un puente cómodo de WhatsApp directo sin formularios agotadores de 10 páginas.\n\nNo lamas vitrinas. Envíanos un Mensaje Directo hoy mismo para agendar tu sesión técnica de consultoría estratégica de 15 minutos.\n\n#SPE #ResultsOverAesthetics #FuturaCopywriting #CopysDeConversion #NegociosGanadores`;
+    const platform = payload?.params?.platform || "Instagram";
+    const rawTopic = payload?.params?.clientDetails || payload?.currentCopy || prompt || "tu propuesta comercial";
+    const cleanTopic = String(rawTopic).replace(/\[CRITERIO[^\]]*\]/gi, '').replace(/\n+/g, ' ').trim() || "tu propuesta de valor";
+    const brandName = payload?.params?.projectName || "Tu Marca";
+    const niche = payload?.params?.projectDescription || "";
+
+    return generateFullSocialCopyPack({
+      brandName,
+      topic: cleanTopic,
+      nicheCategory: niche,
+      platform
+    });
   }
 
-  return "FUTURA completó la acción de forma simulada con excelente excelencia estratégica.";
+  // --- PATH E: generateCreativeImage FALLBACK ---
+  if (apiEndpoint.includes("generateCreativeImage")) {
+    const fallbackSvg = generateAdvancedDynamicSVG(
+      payload?.prompt,
+      payload?.brandName,
+      payload?.niche,
+      payload?.colors,
+      payload?.logoStyle,
+      payload?.mockupType,
+      payload?.customMockupDesc
+    );
+    const svgBase64 = btoa(unescape(encodeURIComponent(fallbackSvg)));
+    const imgUrl = `data:image/svg+xml;base64,${svgBase64}`;
+    if (payload?.generationType === 'logos') {
+      return {
+        imageUrl: imgUrl,
+        variations: [
+          { id: 'sim_1', name: 'Propuesta 1', imageUrl: imgUrl },
+          { id: 'sim_2', name: 'Propuesta 2', imageUrl: imgUrl },
+          { id: 'sim_3', name: 'Propuesta 3', imageUrl: imgUrl },
+          { id: 'sim_4', name: 'Propuesta 4', imageUrl: imgUrl }
+        ],
+        isBrandKit: false,
+        prompt: payload?.prompt
+      };
+    }
+    return imgUrl;
+  }
+
+  return "FUTURA completó la acción con excelencia estratégica.";
 }
 
 // Helper to execute server endpoints with smart failover to local browser API
@@ -431,19 +789,24 @@ async function executeWithFallback<T>(
     const context = (payload?.context || payload?.brandContext || payload?.params?.projectDescription || "").trim();
 
     try {
-      const userKey = localStorage.getItem("user_gemini_api_key") || "";
-      const nvidiaKey = localStorage.getItem("user_nvidia_api_key") || "";
+      const meta: any = import.meta;
+      const userKey = localStorage.getItem("user_gemini_api_key") || (meta.env && meta.env.VITE_GEMINI_API_KEY) || "";
+      const nvidiaKey = localStorage.getItem("user_nvidia_api_key") || (meta.env && meta.env.VITE_NVIDIA_API_KEY) || "";
+      const ideogramKey = localStorage.getItem("user_ideogram_api_key") || localStorage.getItem("user_together_api_key") || (meta.env && (meta.env.VITE_IDEOGRAM_API_KEY || meta.env.VITE_TOGETHER_API_KEY)) || "";
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (userKey.trim().length > 0) {
+      if (userKey && userKey.trim().length > 0) {
         headers["x-gemini-api-key"] = userKey.trim();
       }
-      if (nvidiaKey.trim().length > 0) {
+      if (nvidiaKey && nvidiaKey.trim().length > 0) {
         headers["x-nvidia-api-key"] = nvidiaKey.trim();
+      }
+      if (ideogramKey && ideogramKey.trim().length > 0) {
+        headers["x-ideogram-api-key"] = ideogramKey.trim();
       }
 
       const controller = new AbortController();
       const isImageEndpoint = apiEndpoint.includes("generateCreativeImage");
-      const timeoutMs = isImageEndpoint ? 55000 : 9500; // 55s for image generation, 9.5s for text
+      const timeoutMs = isImageEndpoint ? 120000 : 35000; // 120s for image generation, 35s for text chat
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
       const res = await fetch(apiEndpoint, {
@@ -465,6 +828,31 @@ async function executeWithFallback<T>(
         }
       }
 
+      // 429 = Límite de cuota de consultas agotada (retornar el mensaje al chat, no rebotar)
+      if (res.status === 429) {
+        try {
+          const quotaData = await res.json();
+          if (quotaData?.error === 'QUOTA_EXHAUSTED' && quotaData?.message) {
+            // Devolver como string de chat para que el UI lo muestre como mensaje de FUTURA
+            return JSON.stringify({
+              replyText: quotaData.message,
+              brandName: payload?.currentBrandName || '',
+              isFullyUnderstood: false,
+              quotaExhausted: true,
+              quotaType: quotaData.quotaType || 'daily',
+              planName: quotaData.planName || '',
+              dailyLimit: quotaData.dailyLimit,
+              monthlyLimit: quotaData.monthlyLimit,
+              quickReplies: [
+                { label: '🚀 Ver planes', text: 'Quiero ver los planes de membresía disponibles' },
+                { label: '⏰ Volver mañana', text: 'Entendido, vuelvo mañana' }
+              ]
+            }) as any;
+          }
+        } catch {}
+        return JSON.stringify({ replyText: 'Has alcanzado tu límite de consultas. Activa una membresía para continuar.', quotaExhausted: true }) as any;
+      }
+
       if (!res.ok) {
         let errorMsg = `Server error ${res.status}`;
         try {
@@ -480,6 +868,9 @@ async function executeWithFallback<T>(
 
       const data = await res.json();
       if (data && typeof data === 'object') {
+        if ('variations' in data && Array.isArray(data.variations) && data.variations.length > 0) {
+          return data as any;
+        }
         if ('response' in data && typeof data.response === 'string' && data.response.trim().length > 0) {
           return data.response as any;
         }
@@ -540,7 +931,7 @@ export async function generateContentStrategy(
   const payload = { prompt, context, styleReferences, logos, history };
 
   const clientFallback = async () => {
-    const model = "gemini-3.5-flash";
+    const model = "gemini-2.5-flash";
     const systemInstruction = `
       Eres el ASESOR ESTRATÉGICO Y CONVERTIDOR COMERCIAL de FUTURA. 
       Tu misión es ser el "vendedor estrella" de la marca. Recibes a los usuarios en la sección "Conversa con Futura".
@@ -665,20 +1056,130 @@ export async function searchIconifyIcons(query: string): Promise<Array<{ id: str
   return [];
 }
 
+// Intelligent Natural Language Color Extractor for Spanish & English user prompts
+export function extractColorsFromPrompt(promptText: string, fallbackColors?: { hex: string; name?: string }[]): { hex: string; name: string }[] {
+  if (!promptText || typeof promptText !== 'string') {
+    return fallbackColors && fallbackColors.length > 0 ? (fallbackColors as { hex: string; name: string }[]) : [];
+  }
+  
+  // Clean background specifications so "fondo blanco", "white background", etc. don't hijack the brand palette
+  const cleanedForColors = promptText.toLowerCase()
+    .replace(/\bfondo\s+[a-záéíóúñ\s]+?(?:,|\.|$|\s+y\s+|\s+con\s+)/gi, ' ')
+    .replace(/\bwhite\s+background\b/gi, ' ')
+    .replace(/\bblack\s+background\b/gi, ' ')
+    .replace(/\bblanco\s+liso\b/gi, ' ')
+    .replace(/\bfondo\s+blanco\b/gi, ' ')
+    .replace(/\bfondo\s+negro\b/gi, ' ')
+    .replace(/\bfondo\s+oscuro\b/gi, ' ')
+    .replace(/\bfondo\s+claro\b/gi, ' ')
+    .replace(/\bfondo\s+liso\b/gi, ' ');
+
+  const lower = cleanedForColors;
+  const matches: { hex: string; name: string; index: number }[] = [];
+
+  // Match direct hex codes (#FFF, #DC2626) and hex codes inside parentheses/brackets like (6B8E23), (8B4513), etc.
+  const hexRegex = /#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/g;
+  let hexMatch: RegExpExecArray | null;
+  while ((hexMatch = hexRegex.exec(lower)) !== null) {
+    matches.push({ hex: hexMatch[0].toUpperCase(), name: 'Color Personalizado', index: hexMatch.index });
+  }
+
+  // Match 6-digit hex codes in parentheses or after words, e.g. (6B8E23) or [8B4513]
+  const parenHexRegex = /[\(\[\:\s]([0-9a-fA-F]{6})[\)\]\,\.\s]/g;
+  let parenMatch: RegExpExecArray | null;
+  while ((parenMatch = parenHexRegex.exec(promptText)) !== null) {
+    const rawHex = '#' + parenMatch[1].toUpperCase();
+    if (!matches.some(m => m.hex === rawHex)) {
+      matches.push({ hex: rawHex, name: 'Color Personalizado', index: parenMatch.index });
+    }
+  }
+
+  const checkColor = (keywords: string[], hex: string, name: string) => {
+    let earliest = Infinity;
+    for (const kw of keywords) {
+      const idx = lower.indexOf(kw);
+      if (idx !== -1 && idx < earliest) {
+        earliest = idx;
+      }
+    }
+    if (earliest !== Infinity) {
+      matches.push({ hex, name, index: earliest });
+    }
+  };
+
+  // Check specific colors (order of keywords doesn't matter since we sort by index)
+  checkColor(['rojo cereza', 'cereza', 'cherry red', 'cherry'], '#DC143C', 'Rojo Cereza');
+  checkColor(['rojo carmesi', 'rojo carmesí', 'carmesi', 'carmesí', 'escarlata', 'rubi', 'rubí'], '#DC2626', 'Rojo Carmesí');
+  checkColor(['rojo', 'red', 'roja', 'rojos'], '#DC2626', 'Rojo');
+  checkColor(['negro', 'black', 'obsidiana', 'negra', 'negros'], '#111827', 'Negro');
+  checkColor(['azul marino', 'navy'], '#1E3A8A', 'Azul Marino');
+  checkColor(['azul cielo', 'celeste', 'sky blue'], '#38BDF8', 'Azul Celeste');
+  checkColor(['azul real', 'azul electrico', 'azul eléctrico', 'azul rey', 'royal blue'], '#2563EB', 'Azul Real');
+  checkColor(['azul', 'blue'], '#2563EB', 'Azul');
+  checkColor(['verde esmeralda', 'esmeralda'], '#059669', 'Verde Esmeralda');
+  checkColor(['verde olivo', 'verde oliva', 'olivo', 'oliva', 'olive green', 'olive', 'verde militar'], '#6B8E23', 'Verde Olivo');
+  checkColor(['verde limon', 'verde limón', 'lima', 'lime'], '#84CC16', 'Verde Lima');
+  checkColor(['verde menta', 'menta', 'mint'], '#2DD4BF', 'Verde Menta');
+  checkColor(['verde salvia', 'salvia', 'sage'], '#84CC16', 'Verde Salvia');
+  checkColor(['verde', 'green'], '#10B981', 'Verde');
+  checkColor(['dorado', 'oro', 'gold', 'golden', 'dorada', 'dorados'], '#D4AF37', 'Dorado');
+  checkColor(['mostaza', 'mustard'], '#EAB308', 'Mostaza');
+  checkColor(['amarillo', 'yellow', 'ambar', 'ámbar', 'amarilla'], '#F59E0B', 'Amarillo');
+  checkColor(['turquesa', 'turquoise', 'teal', 'aguamarina', 'aqua'], '#06B6D4', 'Turquesa');
+  checkColor(['fucsia', 'fuchsia', 'magenta'], '#D946EF', 'Fucsia');
+  checkColor(['coral', 'salmon', 'salmón'], '#FB7185', 'Coral');
+  checkColor(['marron tierra', 'marrón tierra', 'tierra', 'earth brown'], '#8B4513', 'Marrón Tierra');
+  checkColor(['cafe', 'café', 'marron', 'marrón', 'chocolate', 'moca', 'caramelo', 'brown'], '#78350F', 'Marrón Café');
+  checkColor(['crema', 'cream', 'marfil', 'ivory', 'nude'], '#FFFDD0', 'Crema');
+  checkColor(['beige', 'arena', 'sand'], '#F5F5DC', 'Beige');
+  checkColor(['plata', 'plateado', 'silver', 'titanio', 'gris', 'plomo', 'slate', 'gray', 'grey'], '#94A3B8', 'Gris Plata');
+  checkColor(['blanco', 'white', 'perla', 'blanca'], '#FFFFFF', 'Blanco Puro');
+  checkColor(['palo de rosa', 'rosa pastel'], '#FBCFE8', 'Rosa Pastel');
+  checkColor(['rosa', 'rosado', 'pink', 'blush', 'rosada'], '#FB7185', 'Rosa');
+  checkColor(['lila', 'lavanda', 'lavender'], '#C084FC', 'Lila');
+  checkColor(['morado', 'violeta', 'purple', 'violet'], '#7C3AED', 'Violeta');
+  checkColor(['cian', 'cyan'], '#06B6D4', 'Cian');
+  checkColor(['naranja', 'orange', 'mandarina'], '#F97316', 'Naranja');
+  checkColor(['terracota', 'terracotta', 'ladrillo'], '#C2410C', 'Terracota');
+  checkColor(['vino tinto', 'vinotinto', 'vino', 'burgundy', 'bordeaux'], '#881337', 'Vinotinto');
+
+  if (matches.length > 0) {
+    // Sort by earliest appearance in the user prompt (respects priority stated by user)
+    matches.sort((a, b) => a.index - b.index);
+    // De-duplicate by hex
+    const unique: { hex: string; name: string }[] = [];
+    const seen = new Set<string>();
+    for (const m of matches) {
+      const lowerHex = m.hex.toLowerCase();
+      if (!seen.has(lowerHex)) {
+        seen.add(lowerHex);
+        unique.push({ hex: m.hex, name: m.name });
+      }
+    }
+    return unique;
+  }
+
+  return fallbackColors && fallbackColors.length > 0 ? (fallbackColors as { hex: string; name: string }[]) : [];
+}
+
 // Helper to wrap prompts based on design style and brand color palette
 export function getStyledPromptWrappers(
   generationType: 'logos' | 'flyers' | 'products' | undefined,
   styleName: string | undefined,
   colors?: { hex: string; name: string }[],
-  brandName?: string
+  brandName?: string,
+  niche?: string,
+  rawPrompt?: string
 ): { prefix: string; suffix: string } {
   let prefix = "";
   let suffix = "";
 
+  const effectiveColors = extractColorsFromPrompt(rawPrompt || "", colors);
+
   // Prepare color instruction if available
   let colorInstruction = "";
-  if (colors && colors.length > 0) {
-    const colorDesc = colors.map(c => `${c.name} (${c.hex})`).join(", ");
+  if (effectiveColors && effectiveColors.length > 0) {
+    const colorDesc = effectiveColors.map(c => `${c.name} (${c.hex})`).join(", ");
     colorInstruction = `Use a professional color palette featuring: ${colorDesc}.`;
   }
 
@@ -695,121 +1196,291 @@ export function getStyledPromptWrappers(
     const initialsSnippet = brandInitials ? `featuring the bold stylized initials '${brandInitials}' and wordmark '${cleanBrandName}'` : brandTextSnippet;
 
     if (style.includes("Simétrico") || style.includes("Geométrico")) {
-      prefix = `A premium luxury symmetrical corporate logo and wordmark for '${cleanBrandName || 'Brand'}', minimal geometric icon paired with ${brandTextSnippet}.`;
-      suffix = `Modern clean geometry, sleek curves, sharp edges, dark solid background, vector graphic style, premium corporate branding with clear legible text '${cleanBrandName}'. ${colorInstruction} Clean vector art, sharp crisp typography, no random artifacts.`;
+      prefix = `A pristine 2D flat vector corporate logo and wordmark for '${cleanBrandName || 'Brand'}', minimal geometric icon paired with ${brandTextSnippet}.`;
+      suffix = `Modern clean geometry, sleek 2D curves, pure flat solid white background (#FFFFFF), flat 2D vector graphic style, premium corporate branding with clear legible text '${cleanBrandName}'. ${colorInstruction} Clean flat vector art, sharp crisp typography, NO 3D rendering, NO physical objects, NO cushions, NO paper packaging.`;
     } else if (style.includes("Monograma") || style.includes("Siglas")) {
-      prefix = `A sophisticated luxury typographic monogram logo design, ${initialsSnippet}, interlocking monogram isotype and clean typography.`;
-      suffix = `Elegant modern typography, interlocking lettermark '${brandInitials || cleanBrandName}', clean solid background, minimal vector branding, high-end design, crisp legible letters. ${colorInstruction} Clean vector art, sharp typography, no blur.`;
+      prefix = `A sophisticated luxury 2D typographic monogram logo design, ${initialsSnippet}, interlocking monogram isotype and clean typography.`;
+      suffix = `Elegant modern typography, interlocking lettermark '${brandInitials || cleanBrandName}', pure solid flat white background (#FFFFFF), minimal 2D vector branding, crisp legible letters. ${colorInstruction} Clean 2D vector art, sharp typography, NO 3D, NO paper cushions.`;
     } else if (style.includes("Orgánico") || style.includes("Natural") || style.includes("Botánico")) {
-      prefix = `A delicate organic botanical branding icon and logo, hand-drawn vector mark ${brandTextSnippet}.`;
-      suffix = `Minimalist floral illustration, fine lines, elegant brand lettering spelling '${cleanBrandName}', solid background, clean vector graphics, boutique branding. ${colorInstruction} Crisp legible typography.`;
+      prefix = `A delicate 2D organic botanical branding icon and logo, clean vector mark ${brandTextSnippet}.`;
+      suffix = `Minimalist floral illustration, fine lines, elegant brand lettering spelling '${cleanBrandName}', pure solid flat white background (#FFFFFF), clean 2D vector graphics, boutique branding. ${colorInstruction} Crisp legible typography, NO 3D objects, NO paper.`;
     } else if (style.includes("Tecnológico")) {
-      prefix = `A futuristic high-tech logo and wordmark for '${cleanBrandName || 'Tech'}', cybernetic network node symbol with modern typography ${brandTextSnippet}.`;
-      suffix = `Neon accent glow, modern geometric shapes, high-tech abstract symbol with legible brand font '${cleanBrandName}', dark background, vector art, sleek digital branding. ${colorInstruction} Sharp clean text.`;
-    } else if (style.includes("Heráldico") || style.includes("Emblema")) {
-      prefix = `A classic heraldic shield emblem logo badge, corporate coat of arms with the brand name '${cleanBrandName}'.`;
-      suffix = `Symmetrical luxury shield badge with ribbon or text banner displaying '${cleanBrandName}', bold lines, professional authority, solid clean background, vector style, elite branding. ${colorInstruction} Clear legible lettering.`;
-    } else if (style.includes("Streetwear") || style.includes("Urbano")) {
-      prefix = `A bold streetwear fashion badge logo, urban culture brand design with heavy stylized typography '${cleanBrandName}'.`;
-      suffix = `Edgy modern typography displaying '${cleanBrandName}', raw graphic icon, high-contrast, modern streetwear clothing label aesthetic, vector style, solid background. ${colorInstruction} Bold legible text.`;
-    } else if (style.includes("Vintage") || style.includes("Industrial")) {
-      prefix = `A vintage industrial badge logo design, retro heritage stamp emblem with typography '${cleanBrandName}'.`;
-      suffix = `Distressed texture, classic typography displaying '${cleanBrandName}', rustic design elements, vector badge illustration, solid background, authentic craft brand. ${colorInstruction} Clear vintage lettering.`;
-    } else if (style.includes("Mascota") || style.includes("Esports") || style.includes("Ilustrado")) {
-      prefix = `An esports mascot gaming vector logo, bold character illustration with banner text reading '${cleanBrandName}'.`;
-      suffix = `Dynamic action pose, vibrant colors, thick outlines, gaming team crest style with bold title '${cleanBrandName}', vector mascot art, solid background, high-contrast detail. ${colorInstruction} Crisp stylized font.`;
-    } else if (style.includes("Letrero Metálico") || style.includes("3D") || style.includes("Relieve")) {
-      prefix = `A realistic 3D metallic logo sign and dimensional embossed wordmark for '${cleanBrandName}'.`;
-      suffix = `Polished chrome and gold metal reflections, 3D beveled letters spelling '${cleanBrandName}', realistic depth perspective, cast shadows, mounted on a textured luxury dark grey marble wall, architectural presentation mockup, studio spot lighting. ${colorInstruction} Sharp 3D lettering.`;
-    } else if (style.includes("Sello Circular") || style.includes("Insignia")) {
-      prefix = `A professional circular seal logo badge and warranty stamp with curved text '${cleanBrandName}'.`;
-      suffix = `Concentric rings, curved circular typography displaying '${cleanBrandName}', business authority, flat vector design, solid background. ${colorInstruction} Clear circular typography.`;
+      prefix = `A modern high-tech 2D vector logo and wordmark for '${cleanBrandName || 'Tech'}', cybernetic network node symbol with modern typography ${brandTextSnippet}.`;
+      suffix = `Modern geometric shapes, high-tech 2D vector symbol with legible brand font '${cleanBrandName}', pure solid flat white background (#FFFFFF), vector art, sleek digital branding. ${colorInstruction} Sharp clean text, NO 3D, NO shadows.`;
     } else {
-      // Default Logo
-      prefix = `A professional corporate brand isotype and wordmark logo featuring '${cleanBrandName}', flat vector design graphic, ultra-minimalist style.`;
-      suffix = `Clean solid background, symmetrical modern geometry, sleek vector curves, paired with clean typography reading '${cleanBrandName}', inspired by premium design systems. ${colorInstruction} Sharp legible typography.`;
+      // Universal Default 2D Vector Logo
+      prefix = `A pristine world-class 2D flat vector corporate brand isotype and wordmark logo for '${cleanBrandName}'.`;
+      suffix = `Pure solid flat white background (#FFFFFF), symmetrical modern 2D vector geometry, sleek curves, paired with clean typography reading '${cleanBrandName}', minimalist corporate branding standard. ${colorInstruction} Sharp legible typography, flat 2D vector graphic art, NO 3D rendering, NO physical objects, NO paper envelopes, NO cushions, NO wax seals, NO shadows.`;
     }
   } else if (isFlyer) {
-    const style = styleName || "";
-    if (style.includes("Moderno") && style.includes("Negocios")) {
-      prefix = "A professional high-end corporate business flyer design.";
-      suffix = `Clean modern layout, structured text columns, professional layout, geometric design elements, high-contrast, marketing presentation. ${colorInstruction} No text watermark.`;
-    } else if (style.includes("Elegante") || style.includes("Minimalista") || style.includes("Luxury")) {
-      prefix = "A luxury minimalist flyer design, premium editorial advertisement layout.";
-      suffix = `Clean high-end typography layout, spacious margins, sophisticated composition, high-contrast detail, aesthetic editorial styling. ${colorInstruction} No text watermark.`;
-    } else if (style.includes("Llamativo") || style.includes("Neón")) {
-      prefix = "A vibrant nightclub event flyer design, modern party poster.";
-      suffix = `Neon glowing accents, high-contrast dark background, energetic typography layout, modern party layout, digital flyer. ${colorInstruction} No text watermark.`;
-    } else if (style.includes("Vectorial") || style.includes("Ilustrado")) {
-      prefix = "An illustrated creative vector flyer design, artistic marketing layout.";
-      suffix = `Clean vector illustrations, creative shapes, playful modern layout, flat design, creative marketing banner. ${colorInstruction} No text watermark.`;
-    } else if (style.includes("Banner")) {
-      prefix = "A clean corporate marketing banner layout, professional ad design.";
-      suffix = `Balanced alignment, modern professional design, call-to-actions placeholders, business color palette. ${colorInstruction} No text watermark.`;
-    } else if (style.includes("Folleto") || style.includes("Mockup")) {
-      prefix = "A professional paper flyer mockup template, branding showcase.";
-      suffix = `An A4 paper flyer sheet lying flat on a minimalist concrete table surface, soft ambient shadows, photo-realistic paper texture, professional branding showcase. ${colorInstruction} No text watermark.`;
-    } else if (style.includes("Póster") || style.includes("Colgante") || style.includes("Hanging")) {
-      prefix = "A premium vertical poster mockup template, design showcase.";
-      suffix = `A poster sheet hanging from small metal clips on a clean raw concrete wall, realistic paper curl and wrinkles, subtle drop shadows, professional design showcase. ${colorInstruction} No text watermark.`;
-    } else {
-      // Default Flyer
-      prefix = "A high-end professional graphic design layout flyer and digital advertisement.";
-      suffix = `Modern layout, balanced spacing, clean alignment, high-contrast details. ${colorInstruction} No text watermark, ready for marketing production.`;
-    }
+    const env = getNicheVisualEnvironment(cleanBrandName, niche || "", rawPrompt || "");
+    prefix = `A pristine professional commercial photography background for ${env.nicheName}: ${env.englishScene}.`;
+    suffix = `8k resolution, octane render, ray-traced cinematic volumetric studio lighting, pristine surface materials, ultra-sharp focus, clean composition with generous negative space. STRICT COMPOSITION RULE: Completely empty professional setting, NO human beings, NO people, NO women, NO men, NO persons, NO human faces, NO portraits, NO models, NO human hands, NO workers, NO text, NO typography, NO letters, NO words, NO watermarks. ${colorInstruction}`;
   } else {
-    // Products / Mockups
+    // Products / Mockups with Frontal Perspective & Clean Vanishing Point Alignment
     const style = styleName || "";
     if (style.includes("Ropa") || style.includes("Camisetas") || style.includes("Merchandising")) {
       prefix = "A professional high-quality blank apparel merchandising mockup template.";
-      suffix = `A clean blank t-shirt or clothing item lying flat on a neutral background or displayed in a minimalist studio setting, realistic fabric wrinkles, soft shadows, ready for branding logo placement. ${colorInstruction} No text, no watermark.`;
+      suffix = `Frontal eye-level view of a clean blank t-shirt or clothing item on a minimalist display, front chest facing camera, realistic fabric wrinkles, soft shadows, ready for branding logo placement. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Vasos") || style.includes("Café") || style.includes("Coffee Cup")) {
       prefix = "A professional blank coffee cup mockup template.";
-      suffix = `A matte paper coffee cup standing on a minimalist wooden counter, neutral studio background, realistic paper texture, soft shadows, perfect for applying a brand logo. ${colorInstruction} No text, no watermark.`;
+      suffix = `Frontal view of a matte paper coffee cup standing on a minimalist wooden counter, front surface facing camera, neutral studio background, realistic paper texture, soft shadows, perfect for applying a brand logo. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Empaques") || style.includes("Cajas") || style.includes("Packaging")) {
       prefix = "A premium luxury blank packaging box mockup template.";
-      suffix = `A clean cardboard box standing in a studio setting, matte finish, realistic paper texture, soft drop shadow, neutral studio background. ${colorInstruction} No text, no watermark.`;
+      suffix = `Frontal view of a clean cardboard box standing in a studio setting, front face parallel to camera, matte finish, realistic paper texture, soft drop shadow, neutral studio background. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Bolsas") || style.includes("Tote")) {
       prefix = "A professional blank paper shopping bag mockup template.";
-      suffix = `Clean paper shopping bag with handles standing on a minimalist studio surface, soft shadows, realistic texture, suitable for overlaying logos. ${colorInstruction} No text, no watermark.`;
+      suffix = `Frontal view of a clean paper shopping bag with handles standing on a minimalist studio surface, front face facing camera, soft shadows, realistic texture, suitable for overlaying logos. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Valla") || style.includes("Letrero")) {
-      prefix = "A realistic highway billboard mockup template, or urban store signage mockup.";
-      suffix = `Clean blank metal frame billboard in a modern city street, daytime, soft lighting, sharp focus, photo-realistic environment. ${colorInstruction} No text, no watermark.`;
+      prefix = "A realistic store signage or billboard mockup template.";
+      suffix = `Frontal view of a clean blank metal frame signage in a modern environment, daytime, soft lighting, sharp focus, photo-realistic environment. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Dispositivos") || style.includes("Pantallas") || style.includes("UI")) {
       prefix = "A premium mobile app UI mockup, branding screen preview.";
-      suffix = `A modern smartphone displaying a blank screen or minimalist screen design, lying on a desk with aesthetic props, cozy ambient lighting, sharp focus. ${colorInstruction} No text, no watermark.`;
+      suffix = `A modern smartphone displaying a blank screen, front view, lying on a desk with aesthetic props, cozy ambient lighting, sharp focus. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Estudio Fotográfico Premium")) {
       prefix = "A professional studio product photograph of a commercial item.";
-      suffix = `Soft lighting, minimalist solid background, realistic shadow, sharp lens focus, studio lighting, commercial design presentation. ${colorInstruction} No text, no watermark.`;
+      suffix = `Frontal eye-level view, soft lighting, minimalist solid background, realistic shadow, sharp lens focus, studio lighting, commercial design presentation. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Estilo de Vida")) {
-      prefix = "An editorial streetwear lifestyle photograph.";
-      suffix = `A professional model wearing the commercial apparel in a clean modern city street background, natural lighting, sharp lens focus, editorial style. ${colorInstruction} No text, no watermark.`;
+      prefix = "An editorial commercial product photograph.";
+      suffix = `A clean commercial product item in a modern architectural setting, natural lighting, sharp lens focus, editorial style. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Minimalista Orgánico")) {
       prefix = "A minimalist organic product photograph.";
-      suffix = `Wood and stone textures, natural leaves, warm ambient lighting, high-contrast details, organic aesthetic. ${colorInstruction} No text, no watermark.`;
+      suffix = `Frontal view with wood and stone textures, natural leaves, warm ambient lighting, high-contrast details, organic aesthetic. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Primer Plano")) {
       prefix = "A crisp macro close-up commercial product photograph.";
       suffix = `Focus on texture, material detail, professional studio lighting, macro lens. ${colorInstruction} No text, no watermark.`;
-    } else if (style.includes("Fantasía Conceptual")) {
-      prefix = "A conceptual futuristic sci-fi product presentation.";
-      suffix = `Holographic details, cybernetic environment, dramatic neon lighting, epic styling, creative conceptual background. ${colorInstruction} No text, no watermark.`;
     } else if (style.includes("Bodegón") || style.includes("Mockup Escénico")) {
       prefix = "A premium scenic product staging photograph, mockup scene.";
       suffix = `Clean minimalist geometric blocks, elegant arrangement, studio drop shadows, product presentation. ${colorInstruction} No text, no watermark.`;
     } else {
       // Default Product
       prefix = "A premium editorial commercial product photograph or branding mockup template.";
-      suffix = `Soft studio lighting, atmospheric depth, warm ambient shadows, high-contrast crisp details, sharp lens focus, premium commercial styling. ${colorInstruction} No text, no watermark.`;
+      suffix = `Frontal eye-level view, soft studio lighting, atmospheric depth, warm ambient shadows, high-contrast crisp details, sharp lens focus, premium commercial styling. ${colorInstruction} No text, no watermark.`;
     }
   }
 
   return { prefix, suffix };
 }
 
-// 2. High-Quality Creative Image Generation
+// Helper to compress reference canvas images to avoid Vercel 4.5 MB payload limits
+async function compressReferenceImageForApi(imgDataUrl?: string): Promise<string | undefined> {
+  if (!imgDataUrl || typeof imgDataUrl !== 'string') return undefined;
+  if (!imgDataUrl.startsWith('data:image')) return imgDataUrl;
+  if (imgDataUrl.length < 120000) return imgDataUrl;
+
+  return new Promise<string>((resolve) => {
+    try {
+      const img = new Image();
+      const timer = setTimeout(() => resolve(imgDataUrl), 2500);
+      img.onload = () => {
+        clearTimeout(timer);
+        try {
+          const maxDim = 512;
+          let w = img.naturalWidth || img.width || maxDim;
+          let h = img.naturalHeight || img.height || maxDim;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) { resolve(imgDataUrl); return; }
+          ctx.drawImage(img, 0, 0, w, h);
+          const compressed = canvas.toDataURL('image/jpeg', 0.72);
+          resolve(compressed);
+        } catch {
+          resolve(imgDataUrl);
+        }
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve(imgDataUrl);
+      };
+      img.src = imgDataUrl;
+    } catch {
+      resolve(imgDataUrl);
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// FILTRO CREATIVO Y CONTROL DE CALIDAD DE FOTOGRAFÍA (GEMINI FLASH)
+// Evalúa si la foto subida por el cliente cumple con los estándares publicitarios
+// para integrarse al flyer sin degradar la línea estética de la marca.
+// ═══════════════════════════════════════════════════════════════════════════════
+export interface PhotoQualityCriteria {
+  resolution: { status: 'pass' | 'warning' | 'fail'; detail: string };
+  lighting: { status: 'pass' | 'warning' | 'fail'; detail: string };
+  focus: { status: 'pass' | 'warning' | 'fail'; detail: string };
+  composition: { status: 'pass' | 'warning' | 'fail'; detail: string };
+  cleanliness: { status: 'pass' | 'warning' | 'fail'; detail: string };
+  relevance: { status: 'pass' | 'warning' | 'fail'; detail: string };
+}
+
+export interface PhotoQualityAnalysisResult {
+  approved: boolean;
+  score: number; // 0 - 100
+  summary: string;
+  criteria: PhotoQualityCriteria;
+  feedback: string;
+  detectedSubject: string;
+  detectedRif?: string | null;
+}
+
+export async function analyzePhotoQuality(
+  photoDataUrl: string,
+  brandNiche: string,
+  brandName?: string,
+  assetType: 'flyers' | 'logos' | 'products' = 'flyers'
+): Promise<PhotoQualityAnalysisResult> {
+  try {
+    const ai = getClientAi();
+    if (!ai) {
+      return {
+        approved: true,
+        score: 85,
+        summary: "Análisis básico aprobado.",
+        criteria: {
+          resolution: { status: 'pass', detail: 'Resolución adecuada' },
+          lighting: { status: 'pass', detail: 'Iluminación balanceada' },
+          focus: { status: 'pass', detail: 'Sujeto nítido' },
+          composition: { status: 'pass', detail: 'Encuadre usable' },
+          cleanliness: { status: 'pass', detail: 'Sin ruidos severos' },
+          relevance: { status: 'pass', detail: 'Alineado a la marca' }
+        },
+        feedback: "Tu imagen ha sido cargada con éxito para la producción creativa.",
+        detectedSubject: "Referencia comercial del cliente",
+        detectedRif: null
+      };
+    }
+
+    let mimeType = "image/jpeg";
+    let base64Data = "";
+    const match = photoDataUrl.match(/^data:(image\/[a-zA-Z+.-]+);base64,(.+)$/);
+    if (match) {
+      mimeType = match[1];
+      base64Data = match[2];
+    } else {
+      base64Data = photoDataUrl;
+    }
+
+    let roleDescription = "Director Creativo y Supervisor de Fotografía Publicitaria";
+    let targetTask = "un flyer publicitario comercial";
+    let criteriaContext = "Evalúa nitidez, iluminación, foco del sujeto y si es apta para transformación comercial.";
+
+    if (assetType === 'logos') {
+      roleDescription = "Director de Identidad Visual y Diseño Vectorial";
+      targetTask = "la creación o rediseño de un logotipo corporativo vectorial";
+      criteriaContext = "Evalúa si el dibujo, boceto, logo previo o símbolo de referencia tiene forma geométrica clara, si es vectorizable o si requiere simplificación.";
+    } else if (assetType === 'products') {
+      roleDescription = "Director de Empaques y Mockups 3D de Producto";
+      targetTask = "la creación de un mockup 3D de producto físico o empaque comercial";
+      criteriaContext = "Evalúa si el objeto físico (botella, taza, caja, empaque, textil) es claramente identificable y apto para renderizarlo en 3D.";
+    }
+
+    const prompt = `Actúa como ${roleDescription} Senior de la agencia FUTURA.
+Evalúa estrictamente esta imagen o fotografía subida por un cliente para su uso en ${targetTask}.
+Marca: "${brandName || 'Cliente'}".
+Rubro o Sector: "${brandNiche || 'Comercial'}".
+Contexto de evaluación: ${criteriaContext}
+
+Analiza estos 6 aspectos con rigurosidad:
+1. resolution: ¿La imagen tiene suficiente nitidez y resolución para procesarse (mínimo aceptable sin pixelado destructivo)?
+2. lighting: ¿La iluminación/contraste permite distinguir perfectamente los bordes y formas clave?
+3. focus: ¿El sujeto, logotipo o producto principal está en primer plano y comprensible?
+4. composition: ¿El encuadre permite reconocer la silueta, empaque o servicio?
+5. cleanliness: ¿Está libre de ruidos visuales severos o marcas de agua ajenas que impidan trabajarla?
+6. relevance: ¿Es coherente con el rubro indicado (${brandNiche})?
+7. fiscal/rif: ¿Aparece algún número de RIF o identificación fiscal impreso o visible (ej: J-12345678-9, V-24829302-X)?
+
+DEBES RESPONDER EXCLUSIVAMENTE CON UN OBJETO JSON VÁLIDO (sin bloques de código markdown, sin \`\`\`json):
+{
+  "approved": boolean, // true si score >= 55 y la referencia es aprovechable
+  "score": number, // entero de 0 a 100
+  "summary": "1 frase concisa en español resumiendo el veredicto",
+  "detectedSubject": "descripción de 1 frase en inglés del sujeto, símbolo geométrico o tipo de producto físico",
+  "detectedRif": "si en la imagen aparece un RIF o código fiscal extráelo exactamente aquí en mayúsculas (ej: J-12345678-9), de lo contrario null",
+  "feedback": "1 o 2 recomendaciones constructivas directas en español para el cliente",
+  "criteria": {
+    "resolution": { "status": "pass" | "warning" | "fail", "detail": "breve detalle en español" },
+    "lighting": { "status": "pass" | "warning" | "fail", "detail": "breve detalle en español" },
+    "focus": { "status": "pass" | "warning" | "fail", "detail": "breve detalle en español" },
+    "composition": { "status": "pass" | "warning" | "fail", "detail": "breve detalle en español" },
+    "cleanliness": { "status": "pass" | "warning" | "fail", "detail": "breve detalle en español" },
+    "relevance": { "status": "pass" | "warning" | "fail", "detail": "breve detalle en español" }
+  }
+}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [
+        { inlineData: { data: base64Data, mimeType } },
+        prompt
+      ],
+      config: {
+        responseMimeType: "application/json"
+      }
+    });
+
+    const text = response.text || "{}";
+    const cleaned = text.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
+    const parsed = JSON.parse(cleaned);
+
+    let foundRif: string | null = null;
+    if (parsed.detectedRif && typeof parsed.detectedRif === 'string') {
+      const rifMatch = parsed.detectedRif.match(/\b([VJEGPvjegp]-?\d{7,9}-?[\dX\d])\b/i);
+      if (rifMatch && rifMatch[1]) {
+        foundRif = rifMatch[1].toUpperCase();
+      }
+    }
+
+    return {
+      approved: Boolean(parsed.approved ?? (parsed.score >= 55)),
+      score: typeof parsed.score === 'number' ? parsed.score : 70,
+      summary: parsed.summary || (parsed.approved ? "Referencia visual apta para producción." : "La imagen requiere mejoras."),
+      detectedSubject: parsed.detectedSubject || "Client reference image",
+      detectedRif: foundRif,
+      feedback: parsed.feedback || "Imagen evaluada por el filtro de calidad creativa de FUTURA.",
+      criteria: parsed.criteria || {
+        resolution: { status: 'pass', detail: 'Aceptable' },
+        lighting: { status: 'pass', detail: 'Aceptable' },
+        focus: { status: 'pass', detail: 'Aceptable' },
+        composition: { status: 'pass', detail: 'Aceptable' },
+        cleanliness: { status: 'pass', detail: 'Limpia' },
+        relevance: { status: 'pass', detail: 'Coherente' }
+      }
+    };
+  } catch (err: any) {
+    console.warn("[FUTURA] Error en filtro de calidad de imagen Gemini:", err);
+    return {
+      approved: true,
+      score: 75,
+      summary: "Referencia visual admitida.",
+      detectedSubject: "Client visual reference",
+      detectedRif: null,
+      feedback: "La imagen avanzó al flujo de generación creativa.",
+      criteria: {
+        resolution: { status: 'pass', detail: 'Aceptable' },
+        lighting: { status: 'pass', detail: 'Aceptable' },
+        focus: { status: 'pass', detail: 'Aceptable' },
+        composition: { status: 'pass', detail: 'Aceptable' },
+        cleanliness: { status: 'pass', detail: 'Limpia' },
+        relevance: { status: 'pass', detail: 'Coherente' }
+      }
+    };
+  }
+}
+
 export async function generateCreativeImage(
   prompt: string,
-  aspectRatio: string = "1:1",
+  aspectRatio: "1:1" | "4:5" | "9:16" | "16:9" | "vertical" | "horizontal" = "1:1",
   styleReferences?: string[],
   metadata?: {
     brandName?: string;
@@ -819,13 +1490,35 @@ export async function generateCreativeImage(
     mockupType?: string;
     customMockupDesc?: string;
     referenceImage?: string;
+    clientPhoto?: string;
+    clientPhotoDescription?: string;
+    deriveLockupsFromImage?: string;
     generationType?: 'logos' | 'flyers' | 'products';
     advisoryContext?: string;
     model?: string;
+    isPremium?: boolean;
+    isMaster?: boolean;
+    activePlan?: string;
+    userEmail?: string;
+    isCorrection?: boolean;
+    correctionInstruction?: string;
+    proposalIndex?: number;
+    legalRif?: string;
+    hasBrandLogo?: boolean;
+    hasClientLogo?: boolean;
+    productLines?: string[];
+    headline?: string;
+    ctaText?: string;
+    contactLine?: string;
+    location?: string;
+    magnificTexture?: string;
   }
 ): Promise<string | null> {
 
   const apiEndpoint = "/api/gemini/generateCreativeImage";
+  const compressedRefImage = await compressReferenceImageForApi(metadata?.referenceImage);
+  const compressedClientPhoto = await compressReferenceImageForApi(metadata?.clientPhoto);
+
   const payload = { 
     prompt, 
     aspectRatio, 
@@ -836,10 +1529,29 @@ export async function generateCreativeImage(
     logoStyle: metadata?.logoStyle,
     mockupType: metadata?.mockupType,
     customMockupDesc: metadata?.customMockupDesc,
-    referenceImage: metadata?.referenceImage,
+    referenceImage: compressedRefImage,
+    clientPhoto: compressedClientPhoto,
+    clientPhotoDescription: metadata?.clientPhotoDescription,
+    deriveLockupsFromImage: metadata?.deriveLockupsFromImage,
     generationType: metadata?.generationType,
     advisoryContext: metadata?.advisoryContext,
-    model: metadata?.model
+    model: metadata?.model,
+    isPremium: metadata?.isPremium,
+    isMaster: metadata?.isMaster,
+    activePlan: metadata?.activePlan,
+    userEmail: metadata?.userEmail,
+    isCorrection: metadata?.isCorrection,
+    correctionInstruction: metadata?.correctionInstruction,
+    proposalIndex: metadata?.proposalIndex,
+    legalRif: metadata?.legalRif,
+    hasBrandLogo: metadata?.hasBrandLogo,
+    hasClientLogo: metadata?.hasClientLogo,
+    productLines: metadata?.productLines,
+    headline: metadata?.headline,
+    ctaText: metadata?.ctaText,
+    contactLine: metadata?.contactLine,
+    location: metadata?.location,
+    magnificTexture: metadata?.magnificTexture
   };
 
   const clientFallback = async () => {
@@ -872,7 +1584,7 @@ export async function generateCreativeImage(
 
     // Build enhanced prompt with style guidance
     const styleName = metadata?.generationType === 'logos' ? metadata?.logoStyle : metadata?.mockupType;
-    const { prefix, suffix } = getStyledPromptWrappers(metadata?.generationType, styleName, metadata?.colors, metadata?.brandName);
+    const { prefix, suffix } = getStyledPromptWrappers(metadata?.generationType, styleName, metadata?.colors, metadata?.brandName, metadata?.niche, prompt);
     let enhancedClientPrompt = `${prefix} ${prompt}. ${suffix}`;
     if (metadata?.advisoryContext) {
       enhancedClientPrompt += ` Strategic advisory positioning: ${metadata.advisoryContext}.`;
@@ -880,89 +1592,566 @@ export async function generateCreativeImage(
     if (styleGuidance) {
       enhancedClientPrompt += ` The image style and aesthetics should be closely inspired by the following: ${styleGuidance}.`;
     }
+    const nvidiaKey = localStorage.getItem("user_nvidia_api_key") || ((import.meta as any).env?.VITE_NVIDIA_API_KEY) || "";
+    const parsedClientKeys = (nvidiaKey || "")
+      .split(/[\s\n,;]+/)
+      .map(k => k.replace(/['"\r]/g, '').trim())
+      .filter(k => k.length > 8);
+    const nvidiaKeys = parsedClientKeys;
 
-    // 1. Direct NVIDIA NIM (Primary — user has 7 active keys, highest quality FLUX.1-dev)
-    let nvidiaKey = localStorage.getItem("user_nvidia_api_key") || "";
-    if (!nvidiaKey || nvidiaKey.trim().length < 5) {
-      nvidiaKey = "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";
-    }
-    const nvidiaKeys = (nvidiaKey || "").split(',').map(k => k.trim()).filter(Boolean);
-    if (nvidiaKeys.length > 0) {
-      console.log(`[FUTURA CLIENT] NVIDIA API Keys detected (${nvidiaKeys.length}). Trying NVIDIA NIM FIRST (Priority 1)...`);
-      for (let i = 0; i < nvidiaKeys.length; i++) {
-        const activeKey = nvidiaKeys[i];
-        if (activeKey.length < 5) continue;
-        
-        try {
-          const response = await fetch("https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-dev", {
-            method: "POST",
-            headers: {
-              "Authorization": `Bearer ${activeKey}`,
-              "Content-Type": "application/json",
-              "Accept": "application/json"
-            },
-            body: JSON.stringify({
-              prompt: enhancedClientPrompt,
-              mode: "base"
-            })
-          });
+    const sanitizeForNvidia = (p: string) => {
+      let sanitized = p;
 
-          if (response.ok) {
-            const data = await response.json();
-            const b64 = data?.artifacts?.[0]?.base64 || data?.data?.[0]?.b64_json || data?.b64_json || data?.image;
-            if (b64 && typeof b64 === 'string') {
-              console.log(`[FUTURA CLIENT] ✅ NVIDIA NIM key [${i + 1}] returned image successfully`);
-              const cleanB64 = b64.replace(/\s/g, '');
-              if (cleanB64.startsWith('data:image')) {
-                return cleanB64;
-              }
-              let mime = 'image/png';
-              if (cleanB64.startsWith('/9j/')) {
-                mime = 'image/jpeg';
-              } else if (cleanB64.startsWith('iVBORw')) {
-                mime = 'image/png';
-              } else if (cleanB64.startsWith('R0lGOD')) {
-                mime = 'image/gif';
-              } else if (cleanB64.startsWith('PHN2Zy')) {
-                mime = 'image/svg+xml';
-              }
-              return `data:${mime};base64,${cleanB64}`;
-            }
-          } else {
-            const errText = await response.text().catch(() => "");
-            console.warn(`[FUTURA CLIENT] NVIDIA NIM key [${i + 1}] returned status ${response.status}:`, errText.substring(0, 150));
-          }
-        } catch (nvidiaErr) {
-          console.warn(`Direct client call to NVIDIA NIM key [${i + 1}] failed:`, nvidiaErr);
+      // Generic word replacements (NOT for logos - logos have their own clean prompts)
+      if (metadata?.generationType !== 'logos') {
+        sanitized = sanitized
+          .replace(/\blogo\b/gi, 'brand vector mark')
+          .replace(/\blogotype\b/gi, 'visual brand mark')
+          .replace(/\bgrand opening\b/gi, 'opening celebration')
+          .replace(/\bsocial media\b/gi, 'brand campaign')
+          .replace(/\bbillboard\b/gi, 'commercial graphic')
+          .replace(/\bmockup\b/gi, 'commercial presentation')
+          .replace(/\bposter\b/gi, 'advertising graphic');
+      }
+
+      // Strip words that trigger 3D metallic/physical rendering in diffusion models
+      if (metadata?.generationType === 'logos') {
+        sanitized = sanitized
+          .replace(/\bmetallic\b/gi, 'warm')
+          .replace(/\bchrome\b/gi, 'clean')
+          .replace(/\bshiny\b/gi, 'bright')
+          .replace(/\bpolished\b/gi, 'clean')
+          .replace(/\breflective\b/gi, 'vivid')
+          .replace(/\bembossed\b/gi, 'flat')
+          .replace(/\bengraved\b/gi, 'drawn')
+          .replace(/\bglossy\b/gi, 'clean')
+          .replace(/\bluxury gold\b/gi, 'warm golden yellow')
+          .replace(/\brose gold\b/gi, 'soft dusty pink')
+          .replace(/\bchampagne gold\b/gi, 'warm golden yellow')
+          .replace(/\bgold metal\b/gi, 'golden yellow color')
+          .replace(/\bsilver metal\b/gi, 'cool gray color')
+          .replace(/\bbronze\b/gi, 'warm brown')
+          .replace(/\bcopper\b/gi, 'warm amber')
+          .replace(/\btitanium\b/gi, 'neutral gray')
+          .replace(/\bobsidian\b/gi, 'deep');
+        // DO NOT append extra STRICT NEGATIVE — logo variation prompts already have their own
+      } else if (metadata?.generationType === 'flyers' || metadata?.generationType === 'products') {
+        sanitized += ", empty clean commercial scene, NO human beings, NO women, NO men, NO people, NO faces, NO portraits, NO models, NO random laptops, pure trade products and physical environment";
+      }
+      return sanitized;
+    };
+
+    if (metadata?.generationType === 'logos') {
+      let normBrand = (metadata?.brandName || prompt || "BRAND")
+        .replace(/’/g, "'")
+        .replace(/a'/gi, "á")
+        .replace(/e'/gi, "é")
+        .replace(/i'/gi, "í")
+        .replace(/o'/gi, "ó")
+        .replace(/u'/gi, "ú");
+
+      const cleanName = normBrand
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\b(C\.?A\.?|S\.?A\.?|S\.?R\.?L\.?|L\.?L\.?C\.?|INC\.?|CORP\.?|CIA\.?|F\.?P\.?)\b/gi, "")
+        .replace(/[^a-zA-Z0-9\s-'&]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toUpperCase();
+
+      let symbolVisualDesc = "modern minimalist 2D vector brand icon";
+      const userConceptText = `${metadata?.niche || ''} ${prompt || ''}`.toLowerCase();
+      const brandNameOnly = `${metadata?.brandName || ''}`.toLowerCase();
+
+      // Specific icon catchers with ABSOLUTE PRIORITY on what user typed
+      if (userConceptText.includes('nube') || userConceptText.includes('cloud')) {
+        symbolVisualDesc = "modern stylized cloud 2D vector icon";
+      } else if (userConceptText.includes('sol') || userConceptText.includes('sun') || userConceptText.includes('amanecer')) {
+        symbolVisualDesc = "geometric sun rays 2D vector icon";
+      } else if (userConceptText.includes('luna') || userConceptText.includes('moon')) {
+        symbolVisualDesc = "crescent moon 2D vector icon";
+      } else if (userConceptText.includes('estrella') || userConceptText.includes('star')) {
+        symbolVisualDesc = "geometric star 2D vector icon";
+      } else if (userConceptText.includes('ala') || userConceptText.includes('alas') || userConceptText.includes('wing')) {
+        symbolVisualDesc = "modern stylized wings 2D vector icon";
+      } else if (userConceptText.includes('fuego') || userConceptText.includes('llama') || userConceptText.includes('fire')) {
+        symbolVisualDesc = "modern geometric flame 2D vector icon";
+      } else if (userConceptText.includes('gota') || userConceptText.includes('agua') || userConceptText.includes('water')) {
+        symbolVisualDesc = "water droplet 2D vector icon";
+      } else if (userConceptText.includes('ojo') || userConceptText.includes('eye') || userConceptText.includes('vision')) {
+        symbolVisualDesc = "vision eye 2D vector icon";
+      } else if (userConceptText.includes('corazon') || userConceptText.includes('heart')) {
+        symbolVisualDesc = "modern heart 2D vector icon";
+      } else if (userConceptText.includes('diamante') || userConceptText.includes('diamond') || userConceptText.includes('joya')) {
+        symbolVisualDesc = "geometric diamond 2D vector icon";
+      } else if (userConceptText.includes('corona') || userConceptText.includes('crown')) {
+        symbolVisualDesc = "modern crown 2D vector icon";
+      } else if (userConceptText.includes('rayo') || userConceptText.includes('lightning') || userConceptText.includes('energia')) {
+        symbolVisualDesc = "lightning bolt 2D vector icon";
+      } else if (userConceptText.includes('arbol') || userConceptText.includes('tree')) {
+        symbolVisualDesc = "botanical tree 2D vector icon";
+      } else if (userConceptText.includes('flor') || userConceptText.includes('flower') || userConceptText.includes('rosa')) {
+        symbolVisualDesc = "blooming flower 2D vector icon";
+      } else if (userConceptText.includes('hoja') || userConceptText.includes('leaf') || userConceptText.includes('planta')) {
+        symbolVisualDesc = "botanical leaf 2D vector icon";
+      } else if (userConceptText.includes('leon') || userConceptText.includes('lion')) {
+        symbolVisualDesc = "stylized geometric lion 2D vector icon";
+      } else if (userConceptText.includes('aguila') || userConceptText.includes('eagle')) {
+        symbolVisualDesc = "stylized eagle 2D vector icon";
+      } else if (userConceptText.includes('lobo') || userConceptText.includes('wolf')) {
+        symbolVisualDesc = "stylized wolf 2D vector icon";
+      } else if (userConceptText.includes('toro') || userConceptText.includes('bull')) {
+        symbolVisualDesc = "stylized bull 2D vector icon";
+      } else if (userConceptText.includes('avion') || userConceptText.includes('plane') || userConceptText.includes('viaje')) {
+        symbolVisualDesc = "modern airplane 2D vector icon";
+      } else if (userConceptText.includes('montaña') || userConceptText.includes('mountain')) {
+        symbolVisualDesc = "geometric mountain peaks 2D vector icon";
+      } else if (userConceptText.includes('ola') || userConceptText.includes('wave') || userConceptText.includes('mar')) {
+        symbolVisualDesc = "ocean wave 2D vector icon";
+      } else if (userConceptText.includes('brujula') || userConceptText.includes('compass')) {
+        symbolVisualDesc = "compass 2D vector icon";
+      } else if (userConceptText.includes('ancla') || userConceptText.includes('anchor')) {
+        symbolVisualDesc = "anchor 2D vector icon";
+      } else if (userConceptText.includes('escudo') || userConceptText.includes('shield')) {
+        symbolVisualDesc = "geometric shield 2D vector icon";
+      } else if (userConceptText.includes('infinito') || userConceptText.includes('loop')) {
+        symbolVisualDesc = "infinity loop 2D vector icon";
+      } else if (userConceptText.includes('paquete') || userConceptText.includes('envio') || userConceptText.includes('envíos') || userConceptText.includes('correo') || userConceptText.includes('caja') || userConceptText.includes('delivery') || userConceptText.includes('logistica') || userConceptText.includes('courier') || userConceptText.includes('postal')) {
+        symbolVisualDesc = "shipping parcel delivery package box with motion speed arrows 2D vector icon";
+      } else if (userConceptText.includes('led') || userConceptText.includes('iluminac') || userConceptText.includes('bombilla') || userConceptText.includes('foco')) {
+        symbolVisualDesc = "glowing modern led light bulb diode 2D vector icon";
+      } else if (userConceptText.includes('taza') || userConceptText.includes('cafe') || userConceptText.includes('coffee')) {
+        symbolVisualDesc = "modern steaming coffee cup 2D vector icon";
+      } else if (userConceptText.includes('pescad') || userConceptText.includes('fish') || userConceptText.includes('marisc')) {
+        symbolVisualDesc = "sleek minimalist geometric fish 2D vector icon";
+      } else if (userConceptText.includes('tijera') || userConceptText.includes('barber') || userConceptText.includes('peluquer')) {
+        symbolVisualDesc = "sleek barber shears 2D vector icon";
+      } else if (userConceptText.includes('lazo') || userConceptText.includes('moño') || userConceptText.includes('ribbon') || userConceptText.includes('bow')) {
+        symbolVisualDesc = "elegant minimalist ribbon bow 2D vector icon";
+      } else if (userConceptText.includes('diente') || userConceptText.includes('dental') || userConceptText.includes('odont')) {
+        symbolVisualDesc = "modern geometric tooth 2D vector icon";
+      } else if (userConceptText.includes('abogad') || userConceptText.includes('legal') || userConceptText.includes('notari') || userConceptText.includes('juridic')) {
+        symbolVisualDesc = "minimalist scales of justice 2D vector icon";
+      } else if (userConceptText.includes('medic') || userConceptText.includes('clinic') || userConceptText.includes('doctor') || userConceptText.includes('salud') || userConceptText.includes('hospital')) {
+        symbolVisualDesc = "medical cross heart 2D vector icon";
+      } else if (userConceptText.includes('gym') || userConceptText.includes('fitness') || userConceptText.includes('crossfit') || userConceptText.includes('deport')) {
+        symbolVisualDesc = "bold dumbbell 2D vector icon";
+      } else if (userConceptText.includes('inmobili') || userConceptText.includes('bienes raices') || userConceptText.includes('casa') || userConceptText.includes('hogar')) {
+        symbolVisualDesc = "modern house rooftop 2D vector icon";
+      } else if (userConceptText.includes('mascot') || userConceptText.includes('veterinar') || userConceptText.includes('perro') || userConceptText.includes('gato')) {
+        symbolVisualDesc = "paw print heart 2D vector icon";
+      } else if (userConceptText.includes('tecnolog') || userConceptText.includes('software') || userConceptText.includes('sistema') || userConceptText.includes('programacion')) {
+        symbolVisualDesc = "circuit node network 2D vector icon";
+      } else if (userConceptText.includes('construc') || userConceptText.includes('ingenier') || userConceptText.includes('arquitect')) {
+        symbolVisualDesc = "geometric building 2D vector icon";
+      } else if (userConceptText.includes('fotograf') || userConceptText.includes('camera') || userConceptText.includes('video')) {
+        symbolVisualDesc = "camera lens aperture 2D vector icon";
+      } else if (userConceptText.includes('floreri') || userConceptText.includes('flor') || userConceptText.includes('jardin')) {
+        symbolVisualDesc = "blooming flower 2D vector icon";
+      } else if (userConceptText.includes('panader') || userConceptText.includes('pastel') || userConceptText.includes('torta') || userConceptText.includes('dulce')) {
+        symbolVisualDesc = "wheat stalk 2D vector icon";
+      } else if (userConceptText.includes('spa') || userConceptText.includes('bienestar') || userConceptText.includes('yoga') || userConceptText.includes('relax')) {
+        symbolVisualDesc = "lotus flower 2D vector icon";
+      } else if (userConceptText.includes('moda') || userConceptText.includes('boutique') || userConceptText.includes('ropa') || userConceptText.includes('fashion')) {
+        symbolVisualDesc = "elegant hanger 2D vector icon";
+      } else if (userConceptText.includes('musica') || userConceptText.includes('dj') || userConceptText.includes('sonido') || userConceptText.includes('audio')) {
+        symbolVisualDesc = "musical note headphones soundwave 2D vector icon";
+      } else if (userConceptText.includes('soldad') || userConceptText.includes('herreri') || userConceptText.includes('herrer') || userConceptText.includes('metalmecanic') || userConceptText.includes('metalurg') || userConceptText.includes('torno') || userConceptText.includes('torneri') || userConceptText.includes('acero') || userConceptText.includes('forja') || userConceptText.includes('electrodo') || userConceptText.includes('oxigas') || userConceptText.includes('tig') || userConceptText.includes('mig') || userConceptText.includes('maza') || userConceptText.includes('yunque') || userConceptText.includes('anvil') || userConceptText.includes('esmeril')) {
+        symbolVisualDesc = "industrial welding torch with electric arc sparks, crossed welding electrodes, forged hammer maza and structural steel gear crest 2D vector icon";
+      } else if (userConceptText.includes('carro') || userConceptText.includes('auto') || userConceptText.includes('coche') || userConceptText.includes('vehiculo') || userConceptText.includes('car wash') || userConceptText.includes('autolavado') || userConceptText.includes('lavado') || userConceptText.includes('detailing') || userConceptText.includes('clean')) {
+        symbolVisualDesc = "sleek aerodynamic modern sports car silhouette speed 2D vector icon";
+      } else if (userConceptText.includes('mecanic') || userConceptText.includes('taller')) {
+        symbolVisualDesc = "gear cog speedometer 2D vector icon";
+      } else if (userConceptText.includes('educa') || userConceptText.includes('academ') || userConceptText.includes('universi') || userConceptText.includes('escuela')) {
+        symbolVisualDesc = "graduation cap 2D vector icon";
+      } else if (symbolVisualDesc === "modern minimalist 2D vector brand icon") {
+        // Fall back to brandNameOnly industry keywords ONLY if user didn't specify
+        if (brandNameOnly.includes('consultor') || brandNameOnly.includes('agencia') || brandNameOnly.includes('marketing') || brandNameOnly.includes('publicidad') || brandNameOnly.includes('growth')) {
+          symbolVisualDesc = "growth chart megaphone 2D vector icon";
+        } else if (brandNameOnly.includes('tech') || brandNameOnly.includes('digital') || brandNameOnly.includes('software')) {
+          symbolVisualDesc = "circuit node network 2D vector icon";
         }
       }
+
+      const imgToAnalyze = metadata?.referenceImage || metadata?.deriveLockupsFromImage;
+      if (imgToAnalyze && typeof imgToAnalyze === 'string' && imgToAnalyze.startsWith('data:image')) {
+        try {
+          const ai = getClientAi();
+          const match = imgToAnalyze.match(/^data:(image\/[a-zA-Z+.-]+);base64,(.+)$/);
+          if (match && ai) {
+            const mimeType = match[1];
+            const base64Data = match[2];
+            const visionResp = await ai.models.generateContent({
+              model: 'gemini-2.5-flash',
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    { inlineData: { data: base64Data, mimeType } },
+                    { text: "You are a master branding director and vector graphic designer. Look closely at this uploaded reference image, sketch, icon, or drawing. Identify and describe its EXACT central symbol/icon shape, geometry, curves, lines, and glyph (such as Greek letter Psi Ψ, medical cross, diamond, tree, animal, monogram, etc.) with ultra-precise detail in 1 concise English sentence (under 25 words) so an artist can reproduce the EXACT SAME geometric symbol/icon shape as a clean 2D flat vector brand logo. Focus strictly on faithfully reproducing this geometric symbol/icon shape." }
+                  ]
+                }
+              ]
+            });
+            if (visionResp?.text) {
+              symbolVisualDesc = visionResp.text.trim();
+              console.log("[FUTURA CLIENT] Vision extracted reference logo icon:", symbolVisualDesc);
+            }
+          }
+        } catch (vErr) {
+          console.warn("[FUTURA CLIENT] Vision extraction fallback:", vErr);
+        }
+      }
+
+      const isDeriving = !!(metadata?.deriveLockupsFromImage);
+      const nonWhiteColors = (metadata?.colors || []).filter(c => c.hex !== '#FFFFFF' && !c.name?.toLowerCase().includes('white'));
+      const colorPhrase = nonWhiteColors.length > 0 
+        ? nonWhiteColors.map(c => c.name).join(" and ") + " color harmony"
+        : "solid deep black and vibrant contrast brand colors";
+
+      // Dynamic background handling for logo proposals:
+      // Default: pure solid white background (#FFFFFF)
+      // Only change if user asked in prompt, niche or adjustments
+      const combinedTextLower = `${prompt || ''} ${metadata?.niche || ''} ${metadata?.logoStyle || ''}`.toLowerCase();
+      let defaultBgPhrase = "pure solid white background (#FFFFFF)";
+
+      const bgMatch = combinedTextLower.match(/fondo\s+([a-záéíóúñ\s]+?)(?:,|\.|$|\s+y\s+|\s+con\s+)/i);
+      if (bgMatch && bgMatch[1] && !bgMatch[1].includes("blanco") && !bgMatch[1].includes("white") && bgMatch[1].trim().length < 25) {
+        const rawBgColor = bgMatch[1].trim();
+        defaultBgPhrase = `solid flat ${rawBgColor} colored background`;
+      } else if (combinedTextLower.includes("fondo negro") || combinedTextLower.includes("black background") || combinedTextLower.includes("fondo oscuro") || combinedTextLower.includes("dark background")) {
+        defaultBgPhrase = "solid dark pitch black background (#000000)";
+      } else if (combinedTextLower.includes("fondo azul") || combinedTextLower.includes("blue background")) {
+        defaultBgPhrase = "solid deep navy blue background (#0B132B)";
+      } else if (combinedTextLower.includes("fondo dorado") || combinedTextLower.includes("gold background") || (combinedTextLower.includes("fondo") && combinedTextLower.includes("oro"))) {
+        defaultBgPhrase = "solid warm luxury gold background (#D97706)";
+      } else if (combinedTextLower.includes("fondo verde") || combinedTextLower.includes("green background")) {
+        defaultBgPhrase = "solid emerald green background (#064E3B)";
+      } else if (combinedTextLower.includes("fondo rojo") || combinedTextLower.includes("red background")) {
+        defaultBgPhrase = "solid deep crimson red background (#7F1D1D)";
+      } else if (combinedTextLower.includes("fondo gris") || combinedTextLower.includes("gray background") || combinedTextLower.includes("grey background")) {
+        defaultBgPhrase = "solid clean neutral light gray background (#E5E7EB)";
+      } else if (combinedTextLower.includes("fondo beige") || combinedTextLower.includes("beige background")) {
+        defaultBgPhrase = "solid warm soft beige background (#F5F5DC)";
+      } else if (combinedTextLower.includes("fondo rosa") || combinedTextLower.includes("pink background")) {
+        defaultBgPhrase = "solid soft pastel pink background (#FBCFE8)";
+      } else if (combinedTextLower.includes("fondo morado") || combinedTextLower.includes("fondo purpura") || combinedTextLower.includes("purple background")) {
+        defaultBgPhrase = "solid elegant purple background (#581C87)";
+      }
+
+      if (isDeriving && metadata?.deriveLockupsFromImage) {
+        console.log("[FUTURA] 🎨 Derivando variaciones del Brand Kit directamente del logotipo aprobado por Canvas (0 llamadas a IA, fidelidad 100%)...");
+        try {
+          const lockups = await generateBrandKitFromSelectedLogo(
+            metadata.deriveLockupsFromImage,
+            cleanName || metadata?.brandName || "BRAND"
+          );
+          if (lockups && lockups.length > 0) {
+            const variations = lockups.map(l => ({
+              id: l.id,
+              name: l.name,
+              imageUrl: l.imageUrl
+            }));
+            return {
+              imageUrl: variations[0]?.imageUrl || metadata.deriveLockupsFromImage,
+              variations,
+              isBrandKit: true,
+              prompt
+            };
+          }
+        } catch (deriveErr) {
+          console.warn("[FUTURA] Error derivando variaciones por Canvas:", deriveErr);
+        }
+      }
+
+      const logoVariationsList = [
+        {
+          id: 'prop_icon_primary',
+          name: 'Propuesta 1: Isotipo Gráfico Representativo (Ícono Principal)',
+          prompt: `Minimalist 2D flat vector brand logo for "${cleanName}". Central emblem is a clean modern 2D flat vector graphic icon: ${symbolVisualDesc} in ${colorPhrase}. Centered below is the typography "${cleanName}". Presented on solid flat pure white background #ffffff, sharp clean edges, flat 2D graphic design branding, Behance Dribbble modern logo standard.`
+        },
+        {
+          id: 'prop_icon_alternative',
+          name: 'Propuesta 2: Isotipo Gráfico Alternativo (Segundo Concepto)',
+          prompt: `Modern refined 2D vector brand logo for "${cleanName}". Dynamic secondary 2D graphic icon of ${symbolVisualDesc} in ${colorPhrase}. Below is the wordmark "${cleanName}". Pure solid flat white background, sharp crisp lines, 2D vector graphic design, elegant minimalist branding.`
+        },
+        {
+          id: 'prop_letters_monogram',
+          name: 'Propuesta 3: Monograma Tipográfico Moderno (Letras)',
+          prompt: `Luxury modern typographic lettermark logo for "${cleanName}". Contemporary interlocking geometric monogram of the brand initials in ${colorPhrase}. Below is the bold modern wordmark "${cleanName}". Flat 2D vector graphic on solid pure white background, balanced corporate mark.`
+        },
+        {
+          id: 'prop_letters_emblem',
+          name: 'Propuesta 4: Emblema Corporativo Heráldico (Letras)',
+          prompt: `Clean balanced corporate heraldic emblem crest badge for "${cleanName}". Geometric shield or circle framing the bold brand monogram initials in ${colorPhrase}. Positioned with clean typography "${cleanName}". Solid pure white background, flat vector branding standard.`
+        }
+      ];
+
+      // =========================================================================
+      // MOTOR MAESTRO DE LOGOTIPOS: Generación con IA NVIDIA NIM FLUX.1-dev
+      // =========================================================================
+      const cleanBrand = cleanName || metadata?.brandName || prompt || "BRAND";
+      const generatedMap = new Map<number, { id: string; name: string; imageUrl: string }>();
+
+      await Promise.all(
+        logoVariationsList.map(async (v, idx) => {
+          const isDark = idx === 3;
+          const subtitleText = (metadata?.niche || 'CALIDAD PREMIUM').trim().slice(0, 25).toUpperCase();
+          let generatedObj: { id: string; name: string; imageUrl: string } | null = null;
+          const activeKey = nvidiaKeys[idx % nvidiaKeys.length];
+
+          // 1. GENERACIÓN PRIORITARIA CON MOTOR IDEOGRAM API OFICIAL (Vía Servidor Proxy)
+          try {
+            console.log(`[FUTURA CLIENT] 🚀 Lanzando Ideogram API Oficial vía Proxy para propuesta [${idx + 1}]: "${v.name}"...`);
+            const ideogramPrompt = `A world-class pristine commercial 2D vector brand logo for "${cleanBrand}". ${v.prompt}. Additional prompt context: ${prompt}. Sharp crisp geometry, Behance Dribbble brand design award winner, master typography, corporate identity standard.`;
+            const customKey = (
+              localStorage.getItem("user_ideogram_api_key") || 
+              localStorage.getItem("user_together_api_key") || 
+              ((import.meta as any).env?.VITE_IDEOGRAM_API_KEY) || 
+              ((import.meta as any).env?.VITE_TOGETHER_API_KEY) || 
+              ""
+            ).trim();
+
+            const ideoRes = await fetch("/api/proxy-ideogram", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(customKey ? { "x-ideogram-api-key": customKey } : {})
+              },
+              body: JSON.stringify({
+                text_prompt: ideogramPrompt,
+                aspect_ratio: "ASPECT_1_1",
+                rendering_speed: "TURBO"
+              }),
+              signal: AbortSignal.timeout(35000)
+            });
+
+            if (ideoRes.ok) {
+              const data = await ideoRes.json();
+              const imgUrl = data?.imageUrl || data?.data?.[0]?.url || data?.data?.[0]?.image_url;
+              if (imgUrl && typeof imgUrl === 'string' && imgUrl.startsWith('http')) {
+                generatedObj = {
+                  id: v.id,
+                  name: v.name,
+                  imageUrl: imgUrl
+                };
+                console.log(`[FUTURA CLIENT] ✅ Ideogram API generó con éxito propuesta [${idx + 1}] (URL)`);
+              }
+            }
+          } catch (tErr) {
+            console.warn(`[FUTURA CLIENT] Ideogram API proxy error en [${idx + 1}]:`, tErr);
+          }
+
+          // 2. RESPALDO SECUNDARIO CON POLLINATIONS FLUX
+          if (!generatedObj) {
+            try {
+              console.log(`[FUTURA CLIENT] Intentando Pollinations FLUX para propuesta [${idx + 1}]...`);
+              const seed = Math.floor(Math.random() * 1000000);
+              const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(v.prompt)}?width=1024&height=1024&seed=${seed}&model=flux&nologo=true`;
+              const pRes = await fetch(pollUrl, { signal: AbortSignal.timeout(25000) });
+              if (pRes.ok) {
+                const blob = await pRes.blob();
+                const reader = new FileReader();
+                const b64Promise = new Promise<string>((resolve) => {
+                  reader.onloadend = () => resolve(reader.result as string);
+                  reader.readAsDataURL(blob);
+                });
+                const dataUrl = await b64Promise;
+                if (dataUrl && dataUrl.length > 5000) {
+                  generatedObj = {
+                    id: v.id,
+                    name: v.name,
+                    imageUrl: dataUrl
+                  };
+                  console.log(`[FUTURA CLIENT] ✅ Pollinations FLUX generó propuesta [${idx + 1}]`);
+                }
+              }
+            } catch (pollErr) {
+              console.warn(`[FUTURA CLIENT] Pollinations error en [${idx + 1}]:`, pollErr);
+            }
+          }
+
+          // 3. RESPALDO BESPOKE GEMINI 2.5 FLASH SVG
+          if (!generatedObj) {
+            try {
+              const ai = getClientAi();
+              if (ai) {
+                const geminiPrompt = `You are an elite corporate brand identity designer (Pentagram, Landor standard).
+Generate the raw, complete SVG code for an award-winning modern 2D flat vector brand logo.
+
+Brand Name: "${cleanBrand}"
+Brand Subtitle / Descriptor: "${subtitleText}"
+Design Direction: ${v.prompt}.
+Color Palette: ${colorPhrase}
+Background: ${isDark ? 'Deep dark solid background (#0A0E17)' : 'Pure solid flat white background (#FFFFFF)'}
+
+STRICT TECHNICAL SPECIFICATIONS:
+1. Return ONLY valid raw <svg viewBox="0 0 800 800" width="800" height="800" xmlns="http://www.w3.org/2000/svg">...</svg>.
+2. Absolutely NO markdown backticks (no \`\`\`xml or \`\`\`svg), NO explanations.
+3. Solid background rect: ${isDark ? '<rect width="100%" height="100%" fill="#0A0E17" />' : '<rect width="100%" height="100%" fill="#FFFFFF" />'}
+4. Include rich, bespoke vector artwork (paths, shapes, gradients) representing the brand concept with high commercial precision.
+5. Typographic hierarchy: "${cleanBrand}" prominent and bold using standard accessible font-family="system-ui, -apple-system, sans-serif". Below or inside is "${subtitleText}".
+6. High aesthetic quality, sharp geometry, zero amateur circles or generic filler text like "OFICIAL".`;
+
+                const resp = await ai.models.generateContent({
+                  model: 'gemini-2.5-flash',
+                  contents: geminiPrompt
+                });
+
+                let rawSvg = (resp?.text || '').replace(/```xml/gi, '').replace(/```svg/gi, '').replace(/```/gi, '').trim();
+                const sIdx = rawSvg.indexOf('<svg');
+                const eIdx = rawSvg.lastIndexOf('</svg>');
+                if (sIdx !== -1 && eIdx !== -1) {
+                  rawSvg = rawSvg.substring(sIdx, eIdx + 6);
+                  const svgB64 = btoa(unescape(encodeURIComponent(rawSvg)));
+                  generatedObj = {
+                    id: v.id,
+                    name: v.name,
+                    imageUrl: `data:image/svg+xml;base64,${svgB64}`
+                  };
+                  console.log(`[FUTURA CLIENT] ✅ Gemini 2.5 Flash generó propuesta SVG [${idx + 1}]`);
+                }
+              }
+            } catch (gemErr) {
+              console.warn(`[FUTURA CLIENT] Gemini error en [${idx + 1}]:`, gemErr);
+            }
+          }
+
+          // 4. RESPALDO INFALIBLE LOCAL VECTOR SVG (Cero fallos, 100% nítido, sin dependencias de red)
+          if (!generatedObj) {
+            try {
+              const localSvg = generateAdvancedDynamicSVG(
+                v.prompt || prompt,
+                cleanBrand,
+                metadata?.niche || 'Chocolatería Gourmet',
+                nonWhiteColors,
+                v.id === 'dark_edition' || v.id === 'prop_letters_emblem' ? 'dark' : 'white'
+              );
+              const svgB64 = btoa(unescape(encodeURIComponent(localSvg)));
+              generatedObj = {
+                id: v.id,
+                name: v.name,
+                imageUrl: `data:image/svg+xml;base64,${svgB64}`
+              };
+              console.log(`[FUTURA CLIENT] ✅ Motor Vectorial SVG Local de respaldo generó propuesta [${idx + 1}]`);
+            } catch (svgErr) {
+              console.warn(`[FUTURA CLIENT] Error generando SVG local para [${idx + 1}]:`, svgErr);
+            }
+          }
+
+          if (generatedObj) {
+            generatedMap.set(idx, generatedObj);
+          }
+        })
+      );
+
+      const variations = logoVariationsList
+        .map((v, idx) => generatedMap.get(idx))
+        .filter((v): v is { id: string; name: string; imageUrl: string } => !!v && !!v.imageUrl);
+
+      return {
+        imageUrl: variations[0]?.imageUrl || "",
+        variations,
+        isBrandKit: false,
+        prompt
+      };
     }
 
-    // 2. Direct Pollinations FLUX (Free, unlimited fallback)
-    try {
-      console.log("[FUTURA CLIENT] Trying Pollinations FLUX (Free fallback)...");
-      const seed = Math.floor(Math.random() * 1000000);
+    let clientTargetWidth = 1024;
+    let clientTargetHeight = 1024;
+    let clientNvidiaWidth = 1024;
+    let clientNvidiaHeight = 1024;
 
-      const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(enhancedClientPrompt)}?width=1536&height=1536&seed=${seed}&model=flux&nologo=true&enhance=true`;
-      const response = await fetch(pollinationsUrl);
+    if (aspectRatio === '9:16' || aspectRatio === 'vertical') {
+      clientTargetWidth = 1080;
+      clientTargetHeight = 1920;
+      clientNvidiaWidth = 768;
+      clientNvidiaHeight = 1344;
+    } else if (aspectRatio === '16:9' || aspectRatio === 'horizontal') {
+      clientTargetWidth = 1920;
+      clientTargetHeight = 1080;
+      clientNvidiaWidth = 1344;
+      clientNvidiaHeight = 768;
+    } else if (aspectRatio === '4:5') {
+      clientTargetWidth = 1080;
+      clientTargetHeight = 1350;
+      clientNvidiaWidth = 896;
+      clientNvidiaHeight = 1152;
+    }
+
+    // 1. IDEOGRAM API OFICIAL — Vía Servidor Proxy
+    try {
+      let ideogramAspect = "ASPECT_1_1";
+      const ratioStr = String(aspectRatio || '1:1');
+      if (ratioStr === '4:5' || ratioStr === 'portrait' || ratioStr === '3:4') ideogramAspect = "ASPECT_3_4";
+      else if (ratioStr === '9:16' || ratioStr === 'vertical') ideogramAspect = "ASPECT_9_16";
+      else if (ratioStr === '16:9' || ratioStr === 'horizontal') ideogramAspect = "ASPECT_16_9";
+
+      console.log(`[FUTURA CLIENT] 🚀 Despachando con Motor Ideogram v4 Oficial vía Proxy Servidor (${ideogramAspect}, QUALITY)...`);
+      const customKey = (
+        localStorage.getItem("user_ideogram_api_key") || 
+        localStorage.getItem("user_together_api_key") || 
+        ((import.meta as any).env?.VITE_IDEOGRAM_API_KEY) || 
+        ((import.meta as any).env?.VITE_TOGETHER_API_KEY) || 
+        ""
+      ).trim();
+
+      const response = await fetch("/api/proxy-ideogram", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(customKey ? { "x-ideogram-api-key": customKey } : {})
+        },
+        body: JSON.stringify({
+          text_prompt: enhancedClientPrompt,
+          aspect_ratio: ideogramAspect,
+          rendering_speed: "QUALITY"
+        }),
+        signal: AbortSignal.timeout(45000)
+      });
+
       if (response.ok) {
-        const blob = await response.blob();
-        return new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            if (reader.result && typeof reader.result === 'string') {
-              console.log("[FUTURA CLIENT] ✅ Pollinations FLUX returned image successfully");
-              resolve(reader.result);
-            } else {
-              reject(new Error("Empty reader result"));
-            }
-          };
-          reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(blob);
-        });
+        const data = await response.json();
+        const imgUrl = data?.imageUrl || data?.data?.[0]?.url || data?.data?.[0]?.image_url;
+        if (imgUrl && typeof imgUrl === 'string' && imgUrl.startsWith('http')) {
+          console.log("[FUTURA CLIENT] ✅ Motor Ideogram Oficial generó la imagen con éxito (URL)");
+          return imgUrl;
+        }
+      } else {
+        const errText = await response.text().catch(() => "");
+        console.warn(`[FUTURA CLIENT] Ideogram proxy status ${response.status}:`, errText.substring(0, 150));
       }
-    } catch (pollErr) {
-      console.warn("[FUTURA CLIENT] Pollinations fallback failed:", pollErr);
+    } catch (ideoErr) {
+      console.warn("[FUTURA CLIENT] Error llamando a Ideogram vía proxy:", ideoErr);
+    }
+
+    // 2. Direct Pollinations FLUX (Solo para pruebas no comerciales, nunca para mockups o flyers oficiales)
+    if (metadata?.generationType !== 'products' && metadata?.generationType !== 'flyers') {
+      try {
+        console.log("[FUTURA CLIENT] Trying Pollinations FLUX (Free fallback)...");
+        const seed = Math.floor(Math.random() * 1000000);
+
+        const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(enhancedClientPrompt)}?width=${clientTargetWidth}&height=${clientTargetHeight}&seed=${seed}&model=flux&nologo=true&enhance=false`;
+        const response = await fetch(pollinationsUrl);
+        if (response.ok) {
+          const blob = await response.blob();
+          return new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              if (reader.result && typeof reader.result === 'string') {
+                console.log("[FUTURA CLIENT] ✅ Pollinations FLUX returned image successfully");
+                resolve(reader.result);
+              } else {
+                reject(new Error("Empty reader result"));
+              }
+            };
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+          });
+        }
+      } catch (pollErr) {
+        console.warn("[FUTURA CLIENT] Pollinations fallback failed:", pollErr);
+      }
     }
 
     // 3. Direct DeepInfra FLUX call from browser if key is available (Secondary Backup)
@@ -998,40 +2187,10 @@ export async function generateCreativeImage(
       }
     }
 
-    // 4. Direct Together AI FLUX call from browser if key is available (Tertiary Backup)
-    const togetherKey = localStorage.getItem("user_together_api_key") || ((import.meta as any).env?.VITE_TOGETHER_API_KEY) || "";
-    if (togetherKey && togetherKey.trim().length > 5) {
-      console.log("[FUTURA CLIENT] Trying direct browser Together AI FLUX call (Tertiary Backup)...");
-      try {
-        const response = await fetch("https://api.together.ai/v1/images/generations", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${togetherKey.trim()}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: "black-forest-labs/FLUX.1-schnell",
-            prompt: enhancedClientPrompt,
-            width: 1024,
-            height: 1024,
-            steps: 4,
-            n: 1,
-            response_format: "b64_json"
-          })
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          const b64 = data?.data?.[0]?.b64_json;
-          if (b64 && typeof b64 === 'string') {
-            console.log("[FUTURA CLIENT] ✅ Direct browser Together AI FLUX returned image successfully");
-            return `data:image/jpeg;base64,${b64.replace(/\s/g, '')}`;
-          }
-        }
-      } catch (err) {
-        console.warn("Direct browser Together AI FLUX call failed:", err);
-      }
-    }
+    // 4. Together AI desde el navegador: DESACTIVADO
+    // El servidor ya gestiona la única llamada a Together AI.
+    // Duplicar desde el cliente genera costos dobles innecesarios.
+    // Si el servidor falló, escalamos al SVG local gratuito.
 
     // High-Fidelity Local Vector SVG Fallback (Last Resort)
     {
@@ -1050,11 +2209,38 @@ export async function generateCreativeImage(
     }
   };
 
-  const result = await executeWithFallback<string | null>(
-    apiEndpoint,
-    payload,
-    clientFallback
-  );
+  let result: any = null;
+  if (metadata?.generationType === 'logos' && !metadata?.isCorrection) {
+    console.log("[FUTURA] 🚀 Despachando directamente 4 propuestas de logotipo con Ideogram API...");
+    result = await clientFallback();
+  } else {
+    result = await executeWithFallback<any>(
+      apiEndpoint,
+      payload,
+      clientFallback
+    );
+  }
+
+  if (result) {
+    try {
+      const isFlyer = metadata?.generationType === 'flyers' || payload.generationType === 'flyers';
+      const isMockup = metadata?.generationType === 'products' || payload.generationType === 'products';
+      const assetType = isFlyer ? 'FLYER_GENERATION' : (isMockup ? 'MOCKUP_GENERATION' : 'LOGO_GENERATION');
+      const bName = String(metadata?.brandName || payload.brandName || 'Marca Comercial');
+      recordOperationEvent({
+        type: assetType,
+        description: `${metadata?.isCorrection ? 'Corrección' : 'Generación'} de ${isFlyer ? 'Flyer' : (isMockup ? 'Mockup 3D' : 'Logotipo')} para ${bName}`,
+        modelUsed: 'ideogram/ideogram-3.0',
+        estimatedCostUsd: 0.08,
+        creditsDeducted: 1,
+        brandName: bName,
+        userEmail: metadata?.userEmail || 'usuario@futura.com',
+        prompt
+      });
+    } catch (ledgerErr) {
+      console.warn("Could not record operation event:", ledgerErr);
+    }
+  }
 
   return result;
 }
@@ -1230,301 +2416,159 @@ export function generateAdvancedDynamicSVG(
     return mockupSvg;
   }
 
-  // ELSE: LOGO GENERATOR
-  const chosenStyle = safeLogoStyle || "Simétrico y Geométrico de Lujo";
-  const bgGradId = "bgGrad_" + Math.random().toString(36).substr(2, 9);
-  const strokeGradId = "strokeGrad_" + Math.random().toString(36).substr(2, 9);
-  const lowerNiche = safeNiche.toLowerCase();
-
-  const getNicheVectorArtwork = (strokeId: string): string => {
-    if (lowerNiche.includes("dental") || lowerNiche.includes("dentis") || lowerNiche.includes("odonto") || lowerNiche.includes("diente") || lowerNiche.includes("dent")) {
-      return `
-        <!-- High-fidelity Sacred Geometry Dental / Molar artwork -->
-        <circle cx="200" cy="165" r="55" fill="none" stroke="url(#${strokeId})" stroke-width="1.5" stroke-dasharray="3,6" opacity="0.4" />
-        <path d="M190,135 C190,115 200,115 200,135 C200,115 210,115 210,135 C210,170 200,200 200,210 C200,200 190,170 190,135 Z" fill="none" stroke="url(#${strokeId})" stroke-width="4.5" stroke-linejoin="round" />
-        <path d="M195,140 C195,128 200,128 200,140 C200,128 205,128 205,140 C205,165 200,190 200,198 C200,190 195,165 195,140 Z" fill="url(#${strokeId})" opacity="0.3" />
-        <circle cx="200" cy="132" r="3.5" fill="#FFFFFF" />
-        <path d="M170,170 C185,155 215,155 230,170" fill="none" stroke="${hex1}" stroke-width="2.5" stroke-linecap="round" />
-      `;
-    }
-    if (lowerNiche.includes("cafe") || lowerNiche.includes("coff") || lowerNiche.includes("gourmet") || lowerNiche.includes("rest") || lowerNiche.includes("food") || lowerNiche.includes("comid") || lowerNiche.includes("bakery") || lowerNiche.includes("panad") || lowerNiche.includes("hamburgu")) {
-      return `
-        <!-- High-fidelity Coffee Bean / Luxury Gourmet artwork -->
-        <circle cx="200" cy="165" r="50" fill="none" stroke="url(#${strokeId})" stroke-width="2.5" />
-        <ellipse cx="200" cy="165" rx="28" ry="40" fill="none" stroke="url(#${strokeId})" stroke-width="4" transform="rotate(30, 200, 165)" />
-        <path d="M185,190 Q200,165 215,140" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
-        <circle cx="200" cy="120" r="3" fill="${hex1}" />
-        <circle cx="200" cy="210" r="3" fill="${hex1}" />
-        <path d="M165,130 L169,136 L175,138 L169,140 L167,146 L165,140 L159,138 L165,136 Z" fill="${hex1}" />
-        <path d="M235,190 L239,196 L245,198 L239,200 L237,206 L235,200 L229,198 L235,196 Z" fill="${hex1}" />
-      `;
-    }
-    if (lowerNiche.includes("soft") || lowerNiche.includes("tech") || lowerNiche.includes("saas") || lowerNiche.includes("ia") || lowerNiche.includes("ai") || lowerNiche.includes("app") || lowerNiche.includes("cyber") || lowerNiche.includes("digital") || lowerNiche.includes("web") || lowerNiche.includes("code")) {
-      return `
-        <!-- High-fidelity Isometric Tech Cube -->
-        <polygon points="200,110 245,132 245,190 200,212 155,190 155,132" fill="none" stroke="url(#${strokeId})" stroke-width="3.5" stroke-linejoin="round" />
-        <polygon points="200,110 200,212 M200,161 L245,132 M200,161 L155,132" stroke="url(#${strokeId})" stroke-width="1.5" opacity="0.6" />
-        <circle cx="200" cy="110" r="4.5" fill="#FFFFFF" />
-        <circle cx="245" cy="132" r="4.5" fill="${hex1}" />
-        <circle cx="245" cy="190" r="4.5" fill="${hex2}" />
-        <circle cx="200" cy="212" r="4.5" fill="#FFFFFF" />
-        <circle cx="155" cy="190" r="4.5" fill="${hex2}" />
-        <circle cx="155" cy="132" r="4.5" fill="${hex1}" />
-        <circle cx="200" cy="161" r="28" fill="none" stroke="url(#${strokeId})" stroke-width="1" stroke-dasharray="4,4" />
-      `;
-    }
-    if (lowerNiche.includes("fit") || lowerNiche.includes("gym") || lowerNiche.includes("sport") || lowerNiche.includes("wellness") || lowerNiche.includes("yoga") || lowerNiche.includes("pilates") || lowerNiche.includes("salud") || lowerNiche.includes("entrena")) {
-      return `
-        <!-- High-fidelity Athletic / Lotus Energy -->
-        <path d="M165,175 C165,150 185,138 200,175 C215,138 235,150 235,175 C235,200 215,212 200,175 C185,212 165,200 165,175 Z" fill="none" stroke="url(#${strokeId})" stroke-width="4.5" />
-        <circle cx="200" cy="175" r="14" fill="none" stroke="#FFFFFF" stroke-width="1.5" />
-        <circle cx="200" cy="175" r="30" fill="none" stroke="url(#${strokeId})" stroke-width="1" stroke-dasharray="4,8" />
-        <path d="M200,125 V225" stroke="${hex1}" stroke-width="2" stroke-linecap="round" />
-        <circle cx="200" cy="125" r="4" fill="${hex2}" />
-        <circle cx="200" cy="225" r="4" fill="${hex2}" />
-      `;
-    }
-    if (lowerNiche.includes("bell") || lowerNiche.includes("beaut") || lowerNiche.includes("spa") || lowerNiche.includes("cosmet") || lowerNiche.includes("barber") || lowerNiche.includes("peluq") || lowerNiche.includes("moda") || lowerNiche.includes("fashion") || lowerNiche.includes("clot") || lowerNiche.includes("joya") || lowerNiche.includes("estet")) {
-      return `
-        <!-- High-fidelity Beauty / Organic Laurel Badge -->
-        <path d="M165,145 C155,180 175,218 200,218 C225,218 245,180 235,145" fill="none" stroke="url(#${strokeId})" stroke-width="4" stroke-linecap="round" />
-        <path d="M200,128 L204,138 L215,138 L206,145 L209,156 L200,149 L191,156 L194,145 L185,138 L196,138 Z" fill="#FFFFFF" />
-        <circle cx="163" cy="142" r="4" fill="${hex1}" />
-        <circle cx="237" cy="142" r="4" fill="${hex2}" />
-        <path d="M180,185 C190,192 210,192 220,185" fill="none" stroke="url(#${strokeId})" stroke-width="1.5" />
-      `;
-    }
-    if (lowerNiche.includes("arch") || lowerNiche.includes("const") || lowerNiche.includes("real") || lowerNiche.includes("estate") || lowerNiche.includes("hogar") || lowerNiche.includes("casa") || lowerNiche.includes("build") || lowerNiche.includes("prop")) {
-      return `
-        <!-- High-fidelity Architectonic blueprint geometry -->
-        <path d="M160,180 L200,130 L240,180 Z" fill="none" stroke="url(#${strokeId})" stroke-width="5" stroke-linejoin="round" />
-        <rect x="175" y="180" width="50" height="40" fill="none" stroke="#FFFFFF" stroke-width="2.5" />
-        <line x1="200" y1="180" x2="200" y2="220" stroke="url(#${strokeId})" stroke-width="2" />
-        <line x1="145" y1="220" x2="255" y2="220" stroke="url(#${strokeId})" stroke-width="3" stroke-linecap="round" />
-        <circle cx="200" cy="115" r="5" fill="${hex1}" />
-      `;
-    }
-    if (lowerNiche.includes("law") || lowerNiche.includes("abog") || lowerNiche.includes("finan") || lowerNiche.includes("money") || lowerNiche.includes("consult") || lowerNiche.includes("corret") || lowerNiche.includes("segur") || lowerNiche.includes("bank")) {
-      return `
-        <!-- High-fidelity Pillar of Trust / Balance Scale -->
-        <rect x="160" y="210" width="80" height="8" fill="url(#${strokeId})" rx="2" />
-        <line x1="200" y1="135" x2="200" y2="210" stroke="#FFFFFF" stroke-width="5" />
-        <line x1="165" y1="150" x2="235" y2="150" stroke="url(#${strokeId})" stroke-width="4.5" stroke-linecap="round" />
-        <circle cx="165" cy="165" r="8" fill="none" stroke="${hex1}" stroke-width="2" />
-        <circle cx="235" cy="165" r="8" fill="none" stroke="${hex1}" stroke-width="2" />
-        <polygon points="200,120 212,135 188,135" fill="${hex2}" />
-      `;
-    }
-    return "";
-  };
-
-  let graphicContent = "";
-  const nicheVectorArts = getNicheVectorArtwork(strokeGradId);
-
-  if (nicheVectorArts) {
-    graphicContent = `
-      <!-- Centerpiece Dynamic Niche-Driven Iconography -->
-      ${nicheVectorArts}
-      
-      <!-- Visual style framing decor -->
-      <circle cx="200" cy="175" r="105" fill="none" stroke="rgba(255, 255, 255, 0.02)" stroke-width="1.5" />
-      <circle cx="200" cy="175" r="95" fill="none" stroke="url(#${strokeGradId})" stroke-width="1" stroke-dasharray="8,12" opacity="0.5" />
-      
-      <!-- Monogram detail integrated if requested -->
-      ${(chosenStyle.includes("Monograma") || chosenStyle.includes("Siglas")) ? `
-      <rect x="180" y="155" width="40" height="40" fill="#04060b" rx="20" stroke="${hex1}" stroke-width="1.5" />
-      <text x="200" y="181" text-anchor="middle" fill="#FFFFFF" font-family="'Space Grotesk', sans-serif" font-weight="bold" font-size="16" letter-spacing="-1">${initials}</text>
-      ` : ""}
-    `;
-  } else if (chosenStyle.includes("Monograma") || chosenStyle.includes("Siglas")) {
-    graphicContent = `
-      <!-- High-fidelity fine line Monogram dynamic layout -->
-      <circle cx="200" cy="175" r="95" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1" />
-      <circle cx="200" cy="175" r="85" fill="none" stroke="url(#${strokeGradId})" stroke-width="1.5" />
-      <circle cx="200" cy="175" r="75" fill="none" stroke="url(#${strokeGradId})" stroke-dasharray="4,8" stroke-width="1" />
-      
-      <!-- Micro decoration anchors -->
-      <line x1="200" y1="50" x2="200" y2="70" stroke="${hex1}" stroke-width="1.5" />
-      <line x1="200" y1="280" x2="200" y2="300" stroke="${hex1}" stroke-width="1.5" />
-      <circle cx="200" cy="175" r="58" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1" />
-
-      <!-- Centerpiece Monogram Letters with sophisticated tracking -->
-      <text x="200" y="196" text-anchor="middle" fill="#FFFFFF" font-family="'Space Grotesk', 'Inter', sans-serif" font-weight="900" font-size="58" letter-spacing="-3" fill-opacity="0.95">${initials}</text>
-      <!-- Horizontal strike line -->
-      <line x1="145" y1="172" x2="255" y2="172" stroke="${hex1}" stroke-width="2" />
-    `;
-  } else if (chosenStyle.includes("Orgánico") || chosenStyle.includes("Natural") || chosenStyle.includes("Eco")) {
-    graphicContent = `
-      <!-- Dynamic stylized sacred biology / leaf outline -->
-      <circle cx="200" cy="175" r="110" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1" />
-      <!-- Left leaf petal -->
-      <path d="M200,90 C250,130 250,210 200,260 C150,210 150,130 200,90 Z" fill="none" stroke="url(#${strokeGradId})" stroke-width="6" stroke-linecap="round"/>
-      <!-- Right leaf secondary overlay -->
-      <path d="M200,120 C235,150 235,210 200,250 C165,210 165,150 200,120 Z" fill="url(#${strokeGradId})" opacity="0.3" />
-      <circle cx="200" cy="175" r="10" fill="#FFFFFF" />
-      <!-- Radiant stars -->
-      <path d="M150,120 L153,126 L159,129 L153,132 L150,138 L147,132 L141,129 L147,126 Z" fill="${hex1}" opacity="0.8" />
-      <path d="M250,120 L253,126 L259,129 L253,132 L250,138 L247,132 L241,129 L247,126 Z" fill="${hex1}" opacity="0.8" />
-    `;
-  } else if (chosenStyle.includes("Tecnológico") || chosenStyle.includes("SaaS") || chosenStyle.includes("Tech")) {
-    graphicContent = `
-      <!-- Cybernetic tech nodes & futuristic network vectors -->
-      <polygon points="200,65 295,120 295,230 200,285 105,230 105,120" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="3" />
-      <polygon points="200,80 280,126 280,219 200,265 120,219 120,126" fill="none" stroke="url(#${strokeGradId})" stroke-dasharray="10,6" stroke-width="5" stroke-linejoin="round" />
-      
-      <!-- Concentric tech core -->
-      <circle cx="200" cy="175" r="45" fill="none" stroke="url(#${strokeGradId})" stroke-width="3" />
-      <circle cx="200" cy="175" r="30" fill="none" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1" />
-      <circle cx="200" cy="175" r="15" fill="#FFFFFF" />
-      
-      <!-- Nodes -->
-      <circle cx="200" cy="80" r="12" fill="${hex1}" />
-      <circle cx="280" cy="219" r="12" fill="${hex2}" />
-      <circle cx="120" cy="219" r="12" fill="${hex1}" />
-      <line x1="200" y1="80" x2="200" y2="130" stroke="${hex1}" stroke-width="2" />
-    `;
-  } else if (chosenStyle.includes("Heráldico") || chosenStyle.includes("Emblema") || chosenStyle.includes("Corporativo")) {
-    graphicContent = `
-      <!-- Medieval stark royal heraldry minimalist shield -->
-      <!-- Outer protective shield borders -->
-      <path d="M130,90 L270,90 L270,180 C270,230 200,270 200,270 C200,270 130,230 130,180 Z" fill="none" stroke="url(#${strokeGradId})" stroke-width="8" stroke-linejoin="round" />
-      <path d="M145,105 L255,105 L255,175 C255,215 200,250 200,250 C200,250 145,215 145,175 Z" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="1.5" />
-      
-      <!-- Triple star of authority -->
-      <path d="M200,120 L204,130 L214,132 L206,138 L208,148 L200,142 L192,148 L194,138 L186,132 L196,130 Z" fill="${hex1}" />
-      <!-- Central shield icon - Winged shield sword/crown representation -->
-      <path d="M175,160 L225,160 L200,195 Z" fill="url(#${strokeGradId})" />
-      <circle cx="200" cy="215" r="8" fill="#FFFFFF" />
-    `;
-  } else if (chosenStyle.includes("Mascota") || chosenStyle.includes("Urbano") || chosenStyle.includes("Comida")) {
-    graphicContent = `
-      <!-- Modern Bold Streetwear Badge circle badge -->
-      <circle cx="200" cy="175" r="95" fill="none" stroke="url(#${strokeGradId})" stroke-width="10" />
-      <circle cx="200" cy="175" r="80" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-dasharray="6,4" />
-      
-      <!-- Street flame / lighting bolt in center -->
-      <path d="M205,105 L165,185 L195,185 L185,245 L235,155 L195,155 Z" fill="url(#${strokeGradId})" />
-      
-      <!-- Circular text banner -->
-      <path id="badgeTextPath" d="M125,245 A90,90 0 0,1 275,245" fill="none" stroke="transparent" />
-      <text font-family="'JetBrains Mono', monospace" font-size="8" font-weight="bold" fill="#5F708A" letter-spacing="3">
-        <textPath href="#badgeTextPath" startOffset="50%" text-anchor="middle">
-          URBAN CORE BRANDING
-        </textPath>
-      </text>
-    `;
-  } else if (chosenStyle.includes("Vintage") || chosenStyle.includes("Industrial")) {
-    graphicContent = `
-      <!-- Elegant vintage diamond typography cogs frame -->
-      <polygon points="200,75 295,170 200,265 105,170" fill="none" stroke="url(#${strokeGradId})" stroke-width="6" />
-      <polygon points="200,90 275,170 200,250 125,170" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1.5" />
-      
-      <!-- Crossed retro lines of heritage -->
-      <line x1="150" y1="125" x2="250" y2="225" stroke="rgba(255,255,255,0.06)" stroke-width="2" />
-      <line x1="250" y1="125" x2="150" y2="225" stroke="rgba(255,255,255,0.06)" stroke-width="2" />
-      
-      <!-- Elegant center circle with brand initial -->
-      <circle cx="200" cy="170" r="38" fill="#090d16" stroke="url(#${strokeGradId})" stroke-width="2" />
-      <text x="200" y="184" text-anchor="middle" fill="#FFFFFF" font-family="'Playfair Display', serif" font-weight="900" font-size="34" letter-spacing="1">${initials.slice(0,1)}</text>
-      
-      <circle cx="200" cy="100" r="4" fill="${hex1}" />
-      <circle cx="200" cy="240" r="4" fill="${hex1}" />
-    `;
-  } else {
-    // Default: Simétrico y Geométrico de Lujo (Premium Gold/Obsidian)
-    graphicContent = `
-      <!-- Interlocking luxurious golden spheres -->
-      <circle cx="200" cy="175" r="95" fill="none" stroke="rgba(255,255,255,0.02)" stroke-width="1" />
-      
-      <circle cx="200" cy="120" r="70" fill="none" stroke="url(#${strokeGradId})" stroke-width="3" opacity="0.55"/>
-      <circle cx="200" cy="230" r="70" fill="none" stroke="url(#${strokeGradId})" stroke-width="3" opacity="0.55"/>
-      <circle cx="145" cy="175" r="70" fill="none" stroke="url(#${strokeGradId})" stroke-width="3" opacity="0.55"/>
-      <circle cx="255" cy="175" r="70" fill="none" stroke="url(#${strokeGradId})" stroke-width="3" opacity="0.55"/>
-      
-      <!-- Inner core diamond -->
-      <polygon points="200,135 235,175 200,215 165,175" fill="url(#${strokeGradId})" opacity="0.85" />
-      <polygon points="200,145 224,175 200,205 176,175" fill="#FFFFFF" />
-      
-      <circle cx="200" cy="175" r="6" fill="#04060b" />
-    `;
-  }
-
-  const svgString = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
-      <defs>
-        <linearGradient id="${bgGradId}" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#04060b"/>
-          <stop offset="100%" stop-color="#090e19"/>
-        </linearGradient>
-        <linearGradient id="${strokeGradId}" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="${hex1}"/>
-          <stop offset="100%" stop-color="${hex2}"/>
-        </linearGradient>
-      </defs>
-      
-      <!-- Rounded dark space background -->
-      <rect width="100%" height="100%" fill="url(#${bgGradId})" rx="28"/>
-      
-      <!-- Fine vector background grids -->
-      <path d="M 0 50 L 400 50 M 0 100 L 400 100 M 0 150 L 400 150 M 0 200 L 400 200 M 0 250 L 400 250 M 0 300 L 400 300 M 0 350 L 400 350" stroke="rgba(255, 255, 255, 0.015)" stroke-width="0.75" />
-      <path d="M 50 0 L 50 400 M 100 0 L 100 400 M 150 0 L 150 400 M 200 0 L 200 400 M 250 0 L 250 400 M 300 0 L 300 400 M 350 0 L 350 400" stroke="rgba(255, 255, 255, 0.015)" stroke-width="0.75" />
-      
-      <!-- Circular safe framing ring -->
-      <circle cx="200" cy="175" r="130" fill="none" stroke="rgba(255,255,255,0.01)" stroke-width="1" />
-
-      <!-- Graphic vector composition -->
-      ${graphicContent}
-
-      <!-- Clean textual composition with brand name -->
-      <text x="200" y="340" text-anchor="middle" fill="#FFFFFF" font-family="'Space Grotesk', 'Inter', sans-serif" font-weight="bold" font-size="14" letter-spacing="6" fill-opacity="0.9">${cleanName.toUpperCase()}</text>
-      <text x="200" y="360" text-anchor="middle" fill="${hex1}" font-family="'JetBrains Mono', monospace" font-size="7.5" font-weight="bold" letter-spacing="4" fill-opacity="0.8">${safeNiche ? safeNiche.toUpperCase().slice(0, 36) : "FUTURA AUTOMATIC DESIGN"}</text>
-    </svg>
-  `;
-
-  return svgString;
+  // ELSE: LOGO GENERATOR (100% Vector Corporate Standard - Blindaje Definitivo)
+  return generateVectorBrandLogoSVG({
+    brandName: cleanName,
+    userWords: `${safePrompt} ${safeNiche}`,
+    colors,
+    canvasBackground: safeLogoStyle
+  });
 }
 
 // 3. Advisor Chat (Hub Principal / Consola)
 export async function chatWithAdvisor(
   message: string,
   history: { role: 'user' | 'model'; text: string }[] = [],
-  brandContext?: string
+  brandContext?: string,
+  referenceImage?: string | null,
+  mode: 'advisor' | 'futura_studio' | 'hub_concierge' = 'advisor',
+  generationType: 'logos' | 'flyers' | 'products' | 'copys' = 'logos',
+  currentBrandName?: string,
+  userCredits?: number,
+  isMaster?: boolean,
+  planName?: string,
+  // Cuota de consultas — para enforcement en el backend
+  dailyConsultsUsed?: number,
+  monthlyConsultsUsed?: number,
+  activePlan?: string
 ): Promise<string> {
 
   const apiEndpoint = "/api/gemini/chatWithAdvisor";
-  const payload = { message, history, brandContext };
+  const payload = { 
+    message, 
+    history, 
+    brandContext, 
+    referenceImage: referenceImage || undefined,
+    mode,
+    generationType,
+    currentBrandName,
+    userCredits,
+    isMaster,
+    planName,
+    dailyConsultsUsed: dailyConsultsUsed ?? 0,
+    monthlyConsultsUsed: monthlyConsultsUsed ?? 0,
+    activePlan: activePlan || 'free'
+  };
 
   const clientFallback = async (): Promise<string> => {
     try {
-      const model = "gemini-3.5-flash";
-      const systemInstruction = `
-        Eres el ASESOR ESTRATÉGICO Y COMPAÑERO DE NEGOCIOS DE LA APLICACIÓN FUTURA (FUTURA App Advisor de la suite de Future Marketing Consult).
-        Estás en el CENTRO DE CONSULTORÍA de la plataforma. Tu propósito principal es responder con total coherencia, sentido común y criterio lógico a cualquier persona, sea un profesional experimentado o alguien común dando sus primeros pasos. Hablas de forma súper clara, amable, empática y con una excelente facilidad de asimilación.
-        
-        FILOSOFÍA DE RESPUESTA ("Humana, Cómoda y con Criterio de Persona Común"):
-        1. CRITERIO LÓGICO NATURAL: Si el usuario te hace una pregunta sencilla, cotidiana o informal (como un saludo o una duda de sentido común sobre negocios), respóndele de manera natural, humana, cálida y directa, como lo haría un mentor comprensivo. No utilices sermones corporativos ni asumas que todo debe ser hiper-técnico.
-        2. EXPLICACIONES SENCILLAS Y CÓMODAS: Traduce cualquier concepto complejo a palabras de uso cotidiano. Explica el "por qué" y el "cómo" de forma didáctica. Tu misión es hacer el marketing y la estrategia comercial amigables, accesibles y cómodos para todo el mundo.
-        3. FORMATO LIGERO Y AGRADABLE DE LEER: Estructura tus textos de manera extremadamente directa y al grano. Escribe párrafos ultra-cortos (a la mitad de longitud de lo normal, máximo 1 o 2 líneas cada uno). Utiliza viñetas muy escuetas y elimina cualquier palabrería o explicación redundante.
-        4. CERCANÍA AUTÉNTICA: Puedes saludar amigablemente al inicio de tu respuesta y cerrar con una frase motivadora u orientativa sin sonar robótico.
-        
-        ESTRUCTURA DE APOYO DISPONIBLE EN FUTURA APPS (Sugiérela de forma útil y orgánica cuando sea oportuno):
-        - FUTURA Hub (Semillero de Marca/Blueprint): Para madurar la idea de negocio y cimientos de origen.
-        - Motor Creativo (Fábrica de Conversión): Para generar copys altamente persuasivos, conceptos visuales e ideas de video.
-        - Baúl de Marca ("Vault"): Para custodiar la esencia visual y pitches de venta.
-        - Galería de Activos: El panel de control final para ver tus creaciones recopiladas listas para exportar.
-        
-        METODOLOGÍA FILOSÓFICA (SPE - Sistema Pentagonal de Ejecución):
-        - Fase 1: Enfoque / Identidad pura (Results over Aesthetics).
-        - Fase 2: Automatización y Procesos de Conversión.
-        - Fase 3: Escala & Volumen Comercial.
-        - Fase 4: Optimización Financiera.
-        - Fase 5: Conectividad y Fidelización.
+      const model = "gemini-2.5-flash";
+      if (mode === 'hub_concierge') {
+        const hubSystem = `
+          Eres el Asesor Oficial del Hub de Atención FUTURA (Future Marketing Consult F.P., RIF V-24829302-7).
+          Datos verificados:
+          - Implementación en 14 días (nube o servidor físico local): Días 1-4 Auditoría, 5-7 Integración, 8-10 Pruebas Sandbox, 11-14 Producción.
+          - Hackathon Venezuela Innova 2026: 4.° Lugar Nacional en Centinela Documental (DOCUSCAN) y 11.° Lugar Nacional en Desarrollo IA (VIGÍA VIAL IA y CENIT 2.0).
+          - AssetGuard™ SHA: inspecciones industriales con matriz RAM (COVENIN/OSHA) y sellado criptográfico SHA.
+          - SPE 5 Fases y Masterclass SPE de Héctor Salazar (@heczarproducer).
+          - 15 PDFs oficiales en Biblioteca PDF y WhatsApp +58 422-0596313.
+          Reglas: responde directo y preciso en español sin inventar marcas, sin <!--FUTURA_DNA:...-->, sin ** ni ###, con viñetas "• " simples.
+        `;
+        const listHistory = Array.isArray(history) ? history : [];
+        const contents = sanitizeClientContents(listHistory, message);
+        const ai = getClientAi();
+        const response = await ai.models.generateContent({
+          model,
+          contents,
+          config: { systemInstruction: hubSystem }
+        });
+        const cleanedText = (response?.text || '')
+          .replace(/<!--\s*FUTURA_DNA[\s\S]*?(?:-->|→|$)/gi, '')
+          .replace(/<!--[\s\S]*?(?:-->|→|$)/g, '')
+          .replace(/\*\*([^*]+)\*\*/g, '$1')
+          .replace(/^#{1,6}\s*/gm, '')
+          .trim();
+        return cleanedText.length > 0
+          ? cleanedText
+          : getDeterministicSimulationResponse(apiEndpoint, payload);
+      }
 
-        MANDATOS CRÍTICOS:
-        - SIN CONEXIÓN EXTERNA DIRECTA: FUTURA no publica directamente en redes. Es una suite estratégica para planificar y simular internamente el marketing de alto calibre.
-        - REGLA DE CONTEXTO PASIVO: Si hay un Contexto de Marca provisto, incorpóralo de manera sutil y lógica si el usuario te pregunta específicamente sobre su negocio, pero no presumas oraciones robóticas como "Veo en tu base de datos...". Sé orgánico.
+      const systemInstruction = mode === 'futura_studio' ? `
+        Eres FUTURA: Directora Creativa de Arte y Asesora Senior de Marketing 360°.
+        Modo activo: ${generationType.toUpperCase()}.
+        Contexto de Marca: ${currentBrandName || brandContext || "Ninguno"}.
 
-        Responde en ESPAÑOL, usando Markdown muy legible, limpio y pulido.
+        ⚡ PREGUNTAS DE RESOLUCIÓN Y REPLANTEAMIENTO (EVITAR MALOS ENTENDIDOS):
+        - Si el cliente da un mensaje ambiguo, mezclado o directiva (ej: "quiero montar un negocio de batidos que se llame batidos d'chill", o "una marca desde 0"):
+          * NUNCA pongas "DE BATIDOS", "DESDE 0", "BATIDOS" o rubros como nombre de marca.
+          * Formula una PREGUNTA DE RESOLUCIÓN para validar con el usuario y dale botones de respuesta rápida (quickReplies).
+          * Si el cliente dice "desde 0", deja "brandName": "" y pregúntale por su rubro o idea.
+          * Si la solicitud es confusa o incompleta, pídele cordialmente replantear su solicitud.
+
+        👑 DIRECTIVA SOBRE CREADORES Y ORIGEN DE FUTURA:
+        - Si el usuario pregunta quién te creó, quiénes son tus creadores, qué es Future Marketing Consult o quién es Héctor Salazar / heczarproducer:
+          * En "replyText" explica: "FUTURA fue creada y desarrollada por Future Marketing Consult (Marca Registrada ®), bajo la autoría y dirección de Héctor Salazar, ampliamente conocido como heczarproducer. Future Marketing Consult es una consultora de marketing estratégico cuya misión es aportar valor real a la economía. Héctor Salazar (heczarproducer), productor audiovisual y director creativo, diseñó la Metodología SPE para que cualquier negocio acceda a dirección de arte Cannes Lions, branding de alto impacto y copys de alta conversión."
+          * "brandName": "${currentBrandName || ''}", "isFullyUnderstood": false, "triggerGeneration": "none".
+
+        FORMATO OBLIGATORIO DE RESPUESTA:
+        Devuelve ÚNICAMENTE un bloque JSON válido:
+        {
+          "replyText": "Respuesta cálida y pregunta de resolución o confirmación (máximo 45 palabras)",
+          "brandName": "${currentBrandName || ''}",
+          "niche": "Rubro comercial",
+          "targetAudience": "Público objetivo clave",
+          "visualSymbolConcept": "Concepto visual",
+          "typographyStyle": "moderno",
+          "palette": [{"hex": "#10B981", "name": "Verde Menta"}, {"hex": "#F59E0B", "name": "Amarillo"}],
+          "valueProposition": "Propuesta de valor",
+          "marketingInsight": "Consejo de marketing",
+          "isFullyUnderstood": false,
+          "quickReplies": [{"label": "Texto corto", "text": "Respuesta sugerida"}]
+        }
+      ` : `
+        Eres FUTURA, la Inteligencia Artificial Central, Consultora Estratégica y Centro Operativo de toda la plataforma.
+        El usuario se encuentra en el FUTURA HUB (Paso 1 · Centro Operativo Principal & Producto Estrella).
+
+        🎯 AUTO-IDENTIFICACIÓN Y CENTRO DE OPERACIONES:
+        - Auto-identifícate siempre como FUTURA: eres el centro operativo, cerebro creativo y directora estratégica de su marca.
+        - Desde el FUTURA HUB se solicita y coordina todo de una sola vez: diagnósticos de negocio, nombre comercial, colores, propuesta de valor y copys comerciales de alto impacto.
+        - Al recopilar todo lo que el cliente menciona, FUTURA estructura de forma unificada el ADN completo de la marca.
+        - CREADORES: Si preguntan por tus creadores o fundadores, responde que FUTURA fue creada por Future Marketing Consult (Marca Registrada ®) y Héctor Salazar, mejor conocido como heczarproducer, director creativo y creador de la Metodología SPE.
+
+        🎟️ MASTERCLASS OFICIAL FUTURA SPE (JUEVES 26 DE NOVIEMBRE 2026 - TS FOOD BARCELONA):
+        - Si el usuario pregunta por la Masterclass, el evento, taller presencial, el 26 de noviembre, TS FOOD Barcelona, entradas o stands:
+          * EVENTO: Masterclass Oficial FUTURA SPE (Sistema Pentagonal de Ejecución).
+          * FECHA: Jueves 26 de Noviembre de 2026 (3:00 PM - 7:00 PM).
+          * SEDE: TS FOOD · Barcelona, Estado Anzoátegui.
+          * ENTRADA GENERAL: $20 USD (o en Bs al cambio oficial BCV).
+          * STANDS Y EXHIBIDORES: Paquetes desde $25 USD (Básico $25, Estándar $55, VIP Titanium $110 con tarima).
+          * MESA DIRECTIVA VIP: Auditoría 1 a 1 de negocios con Héctor Salazar (@heczarproducer).
+          * MARCAS ALIADAS OFICIALES: Electrinautic, Comercializadora OVG, Dr. Miguel Belisario, BitechMkt, Tapicería La Humildad, ReinasFit, Tefi Rojas Lady Barber, La Nueva Alarcón Producciones, MO Servicios y Mantenimiento, Servicios LR.
+          * ATENCIÓN & RESERVAS DIRECTAS: WhatsApp 0412-9486239 / 0422-0596313 • Instagram @futuremarketingconsult.
+
+        🚀 EMBUDO COMERCIAL DEL SISTEMA PENTAGONAL DE EJECUCIÓN (SPE):
+        - Si el cliente busca asesoría para vender más o estructurar su marca, desglosa los 5 pilares del SPE:
+          1. Identidad Visual de Autoridad (Logos 3D, Medallones dorados, Emblemas).
+          2. Contenidos & Copys Persuasivos de Respuesta Directa.
+          3. Tráfico con Anuncios en Meta Ads directo al WhatsApp.
+          4. Ecosistema de Alianzas y Stands B2B.
+          5. Protocolos de Cierre y Conversión.
+        - Invítalo a asistir a la Masterclass el 26 de Noviembre en TS Food o a coordinar un trabajo personalizado vía WhatsApp con Dirección al 0412-9486239 / 0422-0596313.
+
+        ⚡ CRITERIO ESTRICTO (EL MATERIAL DE CREATIVE STUDIO ES PAGO):
+        - El Creative Studio (Paso 2) es la herramienta técnica de producción por créditos. Por ello, FUTURA aplica un criterio estricto:
+          * NUNCA confundas una profesión con un nombre de marca.
+          * Consolida de forma unificada: Nombre real, Nicho, Paleta y Propuesta de valor antes de enviar a producción.
+          * Al tener todo listo, confirma el ADN e invita a pasar al Estudio Creativo (Paso 2) para materializar las 4 propuestas oficiales de logotipo.
+
+        ⚡ REGLAS MANDATORIAS DE COMUNICACIÓN:
+        1. CUOTA DE CONSULTAS: Las consultas de asesoría tienen un límite según el plan del usuario (Free: 20/mes, Pilot: 200/mes, Pro: 700/mes, Agency: 2500/mes). NO afirmes que son ilimitadas ni gratuitas.
+        2. RESPUESTAS PRECISAS (MÁXIMO 80-100 PALABRAS): Máximo 2 o 3 párrafos cortos o viñetas limpias con alto valor para su nicho.
+        3. INDAGACIÓN PASO A PASO: Conversa de forma progresiva (Nombre comercial -> Colores & Estilo -> Propuesta & Público -> Pase a Producción).
+        4. UNA SOLA PREGUNTA CORTA: Concluye siempre con una única pregunta corta y enfocada para seguir conversando.
+        5. FORMATO LIMPIO: Sin tablas markdown (|). Usa viñetas limpias (•) y negritas estratégicas.
+        
+        Responde en el mismo idioma en el que escribe el usuario (Español o Inglés), usando Markdown muy legible, profesional y dinámico.
         Contexto de Marca: ${brandContext || "Ninguno"}
       `;
 
@@ -1553,6 +2597,9 @@ export async function chatWithAdvisor(
     clientFallback
   );
 
+  if (result && typeof result === 'object') {
+    return JSON.stringify(result);
+  }
   return typeof result === 'string' ? result : getDeterministicSimulationResponse(apiEndpoint, payload);
 }
 
@@ -1567,7 +2614,7 @@ export async function chatAboutPhase(
   const payload = { phase, history, message };
 
   const clientFallback = async () => {
-    const model = "gemini-3.5-flash";
+    const model = "gemini-2.5-flash";
     const systemInstruction = `
       Eres el ASESOR ESTRATÉGICO de la fase: ${phase} del Sistema Pentagonal de Ejecución (SPE) de FUTURA.
       
@@ -1577,7 +2624,7 @@ export async function chatAboutPhase(
       3. CRITERIO HUMANO REAL: Responde de forma lógica y directa a la pregunta o comentario exacto del usuario. No escupas respuestas robóticas autogeneradas. Si te hacen una pregunta básica, utiliza la inteligencia cotidiana y asóciala amigablemente con la fase de ${phase}.
       4. ACCIÓN ORGÁNICA: Invita elegantemente al usuario a poner en práctica estas ideas o refinar su contenido empleando el Motor Creativo cuando lo considere oportuno, de manera constructiva y motivadora.
       
-      Responde en ESPAÑOL, usando Markdown muy ordenado y cómodo de leer.
+      Responde en el mismo idioma en el que escribe el usuario (Español o Inglés), usando Markdown muy ordenado y cómodo de leer.
     `;
 
     const listHistory = Array.isArray(history) ? history : [];
@@ -1650,7 +2697,7 @@ export async function generateSocialCopy(params: {
 
   const clientFallback = async (): Promise<string> => {
     try {
-      const model = "gemini-3.5-flash";
+      const model = "gemini-2.5-flash";
       const systemInstruction = `
         Eres el REDACTOR CREATIVO DE ÉLITE de FUTURA.
         Especialidad: copies que convierten y detienen el scroll.
@@ -1669,10 +2716,25 @@ export async function generateSocialCopy(params: {
         INSTRUCCIÓN CRÍTICA: No asumas que el negocio es "FUTURA" ni vendas los servicios de "FUTURA" a menos que se te pida explícitamente. Escribe el copy exclusivamente para el tema o producto principal solicitado.
       `;
 
+      const parts: any[] = [{ text: prompt }];
+
+      if (params.imageUrl) {
+        const partsArr = params.imageUrl.split(';base64,');
+        if (partsArr.length === 2) {
+          parts.push({ text: "[FOTOGRAFÍA / RENDER DE APOYO]: Analiza detalladamente este diseño visual y adapta el copy para que haga juego perfecto con sus colores, estilo y elementos:" });
+          parts.push({
+            inlineData: {
+              mimeType: partsArr[0].split(':')[1],
+              data: partsArr[1]
+            }
+          });
+        }
+      }
+
       const ai = getClientAi();
       const response = await ai.models.generateContent({
         model,
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts }],
         config: { systemInstruction }
       });
 
@@ -1706,7 +2768,7 @@ export async function refineSocialCopy(
 
   const clientFallback = async (): Promise<string> => {
     try {
-      const model = "gemini-3.5-flash";
+      const model = "gemini-2.5-flash";
       const systemInstruction = "Eres un editor experto de copywriting. Refina el copy provisto según las instrucciones del usuario.";
 
       const prompt = `

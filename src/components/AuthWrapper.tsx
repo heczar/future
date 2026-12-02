@@ -33,13 +33,39 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      if (!u) {
-        setAccessToken(null);
+    let mounted = true;
+
+    // Safety timeout: Never keep the user stuck on the loading spinner forever (max 750ms)
+    const safetyTimer = setTimeout(() => {
+      if (mounted) {
+        setLoading(false);
       }
-      setLoading(false);
-    });
+    }, 750);
+
+    const unsubscribe = onAuthStateChanged(
+      auth, 
+      (u) => {
+        if (!mounted) return;
+        clearTimeout(safetyTimer);
+        setUser(u);
+        if (!u) {
+          setAccessToken(null);
+        }
+        setLoading(false);
+      },
+      (err) => {
+        console.warn('[AuthWrapper] Auth state error, falling back to guest mode:', err);
+        if (!mounted) return;
+        clearTimeout(safetyTimer);
+        setLoading(false);
+      }
+    );
+
+    return () => {
+      mounted = false;
+      clearTimeout(safetyTimer);
+      unsubscribe();
+    };
   }, []);
 
   const signIn = async () => {

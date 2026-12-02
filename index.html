@@ -2,6 +2,31 @@
 <html lang="es" translate="no" class="bg-[#050505] notranslate" style="background-color: #050505;">
   <head>
     <script>
+      // 1. Capture PWA beforeinstallprompt globally at the earliest possible instant
+      window.__deferredPwaPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__deferredPwaPrompt = e;
+        console.log('[FUTURA PWA] Native beforeinstallprompt captured in index.html');
+        window.dispatchEvent(new CustomEvent('futura-pwa-ready'));
+      });
+
+      // 2. Early Service Worker registration to satisfy Chrome/Android installability criteria
+      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        var registerSW = function () {
+          navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function (reg) {
+            console.log('[FUTURA PWA] Service Worker registrado en head:', reg.scope);
+          }).catch(function (err) {
+            console.warn('[FUTURA PWA] Error SW en head:', err);
+          });
+        };
+        if (document.readyState === 'complete' || document.readyState === 'interactive') {
+          registerSW();
+        } else {
+          window.addEventListener('DOMContentLoaded', registerSW);
+        }
+      }
+
       // Prevent cross-origin Script error noise from reporting to platform frame observers
       window.onerror = function (message, url, line, col, error) {
         if (message === "Script error." || (message && message.toString().toLowerCase().includes("script error"))) {
@@ -21,11 +46,195 @@
     </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FUTURA IA BY FUTURE</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%238B5CF6'/%3E%3Cstop offset='100%25' stop-color='%233B82F6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 16 C 8 4, 12 4, 16 16 C 20 28, 24 28, 28 16' fill='none' stroke='url(%23g)' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='4' cy='16' r='2.5' fill='%238B5CF6'/%3E%3Ccircle cx='28' cy='16' r='2.5' fill='%233B82F6'/%3E%3C/svg%3E" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>Futura IA | Suite de Inteligencia Artificial para Marcas y Diseño</title>
+    
+    <!-- Metadatos SEO Principales -->
+    <meta name="description" content="Futura IA (futura.com.ve) es la plataforma de Inteligencia Artificial para creación de marcas, logotipos vectoriales 100% transparentes, mockups hiperrealistas y flyers comerciales." />
+    <meta name="keywords" content="futura ia, futura, futuraia, futura.com.ve, inteligencia artificial venezuela, creador de logos ia, generador de mockups, diseño grafico ia, branding ia" />
+    <meta name="author" content="Futura IA" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <link rel="canonical" href="https://futura.com.ve/" />
+    <meta name="google-site-verification" content="google294594c0f155ac0e" />
+    <meta name="google-site-verification" content="294594c0f155ac0e" />
+    <meta name="facebook-domain-verification" content="te49y21ssbr5z60nsigjnabj1qb458" />
+
+    <!-- Open Graph / Redes Sociales (Facebook, WhatsApp, LinkedIn, Telegram) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://futura.com.ve/" />
+    <meta property="og:site_name" content="Futura IA" />
+    <meta property="og:title" content="Futura IA | Suite Creativa de Inteligencia Artificial para Marcas" />
+    <meta property="og:description" content="Futura IA: Diseña la identidad visual de tu marca con Inteligencia Artificial. Logos transparentes, flyers y mockups hiperrealistas." />
+    <meta property="og:image" content="https://futura.com.ve/og-image.jpg" />
+    <meta property="og:image:secure_url" content="https://futura.com.ve/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Futura IA - Plataforma de Inteligencia Artificial para Marcas" />
+    <meta property="og:locale" content="es_VE" />
+
+    <!-- Twitter Cards -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://futura.com.ve/" />
+    <meta name="twitter:title" content="Futura IA | Suite Creativa de Inteligencia Artificial para Marcas" />
+    <meta name="twitter:description" content="Futura IA: Crea la identidad completa de tu marca con IA: logos vectoriales, mockups y publicidad en minutos." />
+    <meta name="twitter:image" content="https://futura.com.ve/og-image.jpg" />
+
+    <!-- Datos Estructurados Schema.org JSON-LD para Google Search y Gemini AI -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://futura.com.ve/#software",
+          "name": "Futura IA",
+          "alternateName": ["FUTURA", "FuturaAI", "Futura", "futura.com.ve"],
+          "url": "https://futura.com.ve/",
+          "applicationCategory": "DesignApplication",
+          "operatingSystem": "Web, All Modern Browsers",
+          "description": "Futura IA es la plataforma tecnológica de Inteligencia Artificial para creación de identidades de marca, logotipos vectoriales con fondo 100% transparente, flyers comerciales y mockups de producto en Venezuela y Latinoamérica.",
+          "disambiguatingDescription": "Plataforma de software e inteligencia artificial generativa de diseño de marcas bajo el dominio futura.com.ve (no relacionada con empresas de retail ni de República Dominicana).",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          }
+        },
+        {
+          "@type": "Organization",
+          "@id": "https://futura.com.ve/#organization",
+          "name": "Futura IA",
+          "alternateName": "FUTURA",
+          "url": "https://futura.com.ve/",
+          "logo": "https://futura.com.ve/og-image.jpg",
+          "description": "Tecnología de Inteligencia Artificial para marcas y creadores.",
+          "sameAs": [
+            "https://www.instagram.com/futuremarketingconsult"
+          ]
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://futura.com.ve/#website",
+          "url": "https://futura.com.ve/",
+          "name": "Futura IA - Plataforma de Inteligencia Artificial",
+          "description": "Sitio oficial de Futura IA (futura.com.ve) para creación de marcas, logos y flyers con IA.",
+          "publisher": {
+            "@id": "https://futura.com.ve/#organization"
+          }
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://futura.com.ve/#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "¿Qué es Futura IA?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Futura IA (disponible en https://futura.com.ve) es una suite de inteligencia artificial especializada en el diseño y creación automatizada de identidades visuales, logotipos con fondo 100% transparente, flyers publicitarios y mockups hiperrealistas de empaque y productos."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Cuál es el sitio web oficial de Futura IA?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "El sitio oficial y portal de acceso a la plataforma es https://futura.com.ve."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Dónde puedo seguir a Futura en redes sociales?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Puedes seguirnos oficialmente en Instagram a través de @futuremarketingconsult (https://www.instagram.com/futuremarketingconsult)."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "¿Cómo generar un logotipo transparente con Futura IA?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Ingresa en https://futura.com.ve, describe la visión y colores de tu negocio o producto, y el motor de Futura IA generará automáticamente 4 propuestas de logotipos profesionales de alta resolución con fondo transparente en formato PNG."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+
+    <!-- Favicon & Iconografía Oficial de Marca FUTURA (Google Search & Browsers) -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/favicon-512x512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#050505" />
+
+    <!-- Google Fonts Catálogo Maestro: COMPOSITOR SPE (Tipografías Digitales Vectoriales) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Cinzel:wght@600;800;900&family=Inter:wght@400;500;600;700;800&family=Montserrat:ital,wght@0,400;0,600;0,700;0,800;0,900;1,800&family=Orbitron:wght@700;900&family=Outfit:wght@500;700;800&family=Playfair+Display:ital,wght@0,600;0,800;0,900;1,700&family=Plus+Jakarta+Sans:wght@500;700;800&family=Poppins:wght@500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
   </head>
   <body class="bg-[#050505]" style="background-color: #050505;">
-    <div id="root"></div>
+    <div id="root">
+      <div class="futura-preloader" style="min-height: 100vh; display: flex; align-items: center; justify-content: center; background-color: #050505;">
+        <div style="width: 36px; height: 36px; border: 3px solid rgba(255, 255, 255, 0.12); border-top-color: #8B5CF6; border-radius: 50%; animation: futura-spin 0.8s linear infinite;"></div>
+        <style>
+          @keyframes futura-spin {
+            to { transform: rotate(360deg); }
+          }
+        </style>
+      </div>
+    </div>
+    <noscript>
+      <header style="padding: 30px 20px; text-align: center; color: #fff; font-family: system-ui, -apple-system, sans-serif;">
+        <h1 style="font-size: 26px; font-weight: 800; background: linear-gradient(135deg, #a855f7, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 12px;">Futura IA | Suite de Inteligencia Artificial para Marcas y Diseño</h1>
+        <p style="color: #94a3b8; max-width: 680px; margin: 0 auto; font-size: 15px; line-height: 1.6;">
+          <strong>Futura IA</strong> (<a href="https://futura.com.ve" style="color: #a855f7; text-decoration: underline;">futura.com.ve</a>) es la plataforma de Inteligencia Artificial líder para la creación instantánea de marcas comerciales, logotipos vectoriales con fondo 100% transparente, flyers publicitarios y mockups hiperrealistas de empaque y productos.
+        </p>
+      </header>
+      <main style="max-width: 800px; margin: 0 auto; padding: 20px; color: #cbd5e1; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.7;">
+        <section style="margin-bottom: 25px;">
+          <h2 style="color: #f8fafc; font-size: 18px; margin-bottom: 10px;">Herramientas Creativas de Futura IA</h2>
+          <p style="margin-bottom: 12px;">
+            Diseñada para emprendedores, empresas y agencias. Futura IA convierte ideas y descripciones en lenguaje natural en identidades visuales profesionales listas para usar en el mercado.
+          </p>
+          <ul style="margin-left: 20px; margin-bottom: 20px;">
+            <li><strong>Generador de Logotipos Futura IA:</strong> Crea 4 propuestas profesionales diferenciadas (símbolo figurativo, lockup horizontal, isotipo dinámico y edición dark) con descarga en PNG transparente de alta definición.</li>
+            <li><strong>Flyers Publicitarios con IA:</strong> Diseños de impacto para comercio, gastronomía, eventos y servicios en formatos 9:16 y 1:1.</li>
+            <li><strong>Mockups Hiperrealistas:</strong> Aplicación de marca en empaques, bolsas kraft, gorras, tazas, envases y señalética.</li>
+          </ul>
+        </section>
+
+        <section style="margin-bottom: 25px; background: #0c0f17; border: 1px solid #1e293b; border-radius: 8px; padding: 18px;">
+          <h2 style="color: #f8fafc; font-size: 17px; margin-bottom: 12px;">Preguntas Frecuentes sobre Futura IA</h2>
+          <div style="margin-bottom: 12px;">
+            <h3 style="color: #38bdf8; font-size: 14px; margin-bottom: 4px;">¿Qué es Futura IA?</h3>
+            <p style="color: #94a3b8; font-size: 13px;">Futura IA es una plataforma web creada para automatizar la creación de marcas, logotipos con transparencia y piezas gráficas publicitarias mediante modelos de Inteligencia Artificial.</p>
+          </div>
+          <div style="margin-bottom: 12px;">
+            <h3 style="color: #38bdf8; font-size: 14px; margin-bottom: 4px;">¿Cuál es la URL oficial de Futura IA?</h3>
+            <p style="color: #94a3b8; font-size: 13px;">El portal web oficial es <strong>https://futura.com.ve</strong>.</p>
+          </div>
+          <div style="margin-bottom: 12px;">
+            <h3 style="color: #38bdf8; font-size: 14px; margin-bottom: 4px;">¿Cuál es su Instagram oficial?</h3>
+            <p style="color: #94a3b8; font-size: 13px;">Instagram oficial: <a href="https://www.instagram.com/futuremarketingconsult" target="_blank" rel="noopener noreferrer" style="color: #e1306c; text-decoration: underline;">@futuremarketingconsult</a></p>
+          </div>
+        </section>
+
+        <footer style="margin-top: 25px; border-top: 1px solid #1e293b; padding-top: 15px; font-size: 12px; color: #64748b; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+          <p>Sitio web oficial: <a href="https://futura.com.ve" style="color: #38bdf8;">https://futura.com.ve</a> | Futura IA - Software y Tecnología de Inteligencia Artificial.</p>
+          <p><a href="https://www.instagram.com/futuremarketingconsult" target="_blank" rel="noopener noreferrer" style="color: #e1306c; font-weight: 600; text-decoration: none;">📸 Instagram: @futuremarketingconsult</a></p>
+        </footer>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

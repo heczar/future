@@ -1,0 +1,40 @@
+# Test & scratch scripts
+*.mjs
+*.cjs
+*.bat
+test_*.ts
+scratch/
+legacy/
+specs/
+.agents/
+*.png
+*.jpg
+!public/**
+
+# Docs & logs
+*.md
+!README.md
+*.log
+
+# Heavy sourcemaps and bundles
+*.map
+dist/**/*.map
+
+# Environment & local caches
+.env
+.env.*
+!.env.example
+.cache/
+.turbo/
+tests/
+scripts/
+temp_assets/
+temp_*.json
+upload_*.json
+tiktok_*.json
+futura_*.json
+post_*.json
+pop_*.json
+carousel_urls.json
+final_adjusted_urls.json
+pdf_b64.txt

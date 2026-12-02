@@ -1,17 +1,26 @@
 import React, { useState } from 'react';
 import { useAuth } from './AuthWrapper';
-import { Mail, Lock, ShieldCheck, Play, ArrowRight, Sparkles, Loader2, Info, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Mail, Lock, Sparkles, ArrowRight, ArrowLeft, Loader2, Info, AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { auth, signInAnonymously } from '../lib/firebase';
+import { cn } from '../lib/utils';
+import LegalDocumentsModal from './LegalDocumentsModal';
 
-export default function AccountAuthPortal() {
+interface AccountAuthPortalProps {
+  onBackToLanding?: () => void;
+  initialIsRegister?: boolean;
+}
+
+export default function AccountAuthPortal({ onBackToLanding, initialIsRegister = false }: AccountAuthPortalProps) {
   const { signIn, signInWithEmail, signUpWithEmail } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isRegister, setIsRegister] = useState(false);
+  const [isRegister, setIsRegister] = useState(initialIsRegister);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<'terms' | 'privacy'>('terms');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,22 +40,24 @@ export default function AccountAuthPortal() {
     try {
       if (isRegister) {
         await signUpWithEmail(email, password);
-        setSuccessMsg('¡Cuenta creada con éxito! Iniciando sesión...');
+        setSuccessMsg('¡Cuenta creada con éxito! Iniciando tu espacio FUTURA...');
       } else {
         await signInWithEmail(email, password);
         setSuccessMsg('¡Sesión iniciada con éxito! Conectando...');
       }
+      setTimeout(() => {
+        onBackToLanding?.();
+      }, 500);
     } catch (err: any) {
       console.error('Account Auth Error:', err);
-      // Give extremely precise and descriptive error assistance
       if (err.code === 'auth/operation-not-allowed') {
         setErrorMsg(
           'El inicio de sesión por correo no está disponible en este momento. Intenta con Google o como invitado.'
         );
       } else if (err.code === 'auth/email-already-in-use') {
-        setErrorMsg('Este correo ya está registrado. Intenta iniciar sesión con él.');
+        setErrorMsg('Este correo ya está registrado. Cambia a "Iniciar Sesión" para ingresar con tu contraseña.');
       } else if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
-        setErrorMsg('Credenciales inválidas. Verifica tu correo o contraseña.');
+        setErrorMsg('Credenciales inválidas. Si eres nuevo, haz clic en "Crear Cuenta" para registrarte.');
       } else if (err.code === 'auth/invalid-email') {
         setErrorMsg('El formato del correo electrónico no es válido.');
       } else {
@@ -57,29 +68,159 @@ export default function AccountAuthPortal() {
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await signIn();
+      setSuccessMsg('¡Sesión iniciada con éxito con Google!');
+      setTimeout(() => {
+        onBackToLanding?.();
+      }, 500);
+    } catch (err: any) {
+      if (err && (err.code === 'auth/cancelled-popup-request' || err.code === 'auth/popup-closed-by-user' || err.message?.includes('popup-closed-by-user'))) {
+        console.warn("Google Sign-In caught cancellation warning:", err);
+        setErrorMsg('La conexión con Google fue interrumpida. Intenta de nuevo o abre la aplicación en una pestaña nueva del navegador.');
+      } else if (err.code === 'auth/popup-blocked') {
+        console.warn("Google Sign-In caught blocked popup warning:", err);
+        setErrorMsg('Tu navegador bloqueó la ventana de Google. Permite las ventanas emergentes e intenta de nuevo.');
+      } else {
+        console.error("Google Sign-In caught error:", err);
+        setErrorMsg(err.message || 'Error al iniciar sesión con tu cuenta de Google.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="w-full max-w-md mx-auto relative z-10">
-      <div className="absolute -inset-1.5 bg-gradient-to-r from-brand-primary via-indigo-500 to-emerald-400 rounded-3xl blur-xl opacity-20 animate-pulse"></div>
+      <div className="absolute -inset-1.5 bg-gradient-to-r from-brand-primary via-indigo-500 to-cyan-400 rounded-3xl blur-xl opacity-20 animate-pulse"></div>
 
-      <div className="relative bg-surface-950/90 backdrop-blur-3xl border border-white/10 p-8 sm:p-10 rounded-3xl shadow-3xl text-left space-y-6">
+      <div className="relative bg-surface-950/95 backdrop-blur-3xl border border-white/10 p-7 sm:p-9 rounded-3xl shadow-3xl text-left space-y-6">
         
+        {/* Top actions bar */}
+        <div className="flex items-center justify-between">
+          {onBackToLanding ? (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-brand-primary font-bold transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Volver</span>
+            </button>
+          ) : <div />}
+
+          {onBackToLanding && (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
+              aria-label="Cerrar modal"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
         {/* Header */}
         <div className="text-center space-y-2">
-          <div className="inline-flex p-3 rounded-2xl bg-brand-primary/10 border border-brand-primary/20 text-brand-primary mb-2 shadow-inner">
-            <ShieldCheck className="w-6 h-6 animate-pulse" />
+          <div className="inline-flex p-3 rounded-2xl bg-brand-primary/10 border border-brand-primary/20 text-brand-primary mb-1 shadow-inner">
+            <Lock className="w-6 h-6 animate-pulse" />
           </div>
           <h3 className="text-2xl font-display font-black text-white tracking-tight uppercase">
-            {isRegister ? 'Crear Cuenta Individual' : 'Acceso Individual'}
+            {isRegister ? 'Crear Cuenta' : 'Iniciar Sesión'}
           </h3>
           <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
-            Inicia sesión con tu correo para acceder de forma exclusiva a tus proyectos, marcas y configuraciones.
+            {isRegister 
+              ? 'Regístrate para guardar tus marcas, diseños, logotipos y campañas publicitarias.'
+              : 'Accede a tu cuenta de FUTURA Creative Suite.'}
           </p>
         </div>
 
-        {/* Form */}
+        {/* Selector de Modo: Iniciar Sesión vs Crear Cuenta */}
+        <div className="grid grid-cols-2 p-1 bg-white/5 border border-white/10 rounded-2xl gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setIsRegister(false);
+              setErrorMsg(null);
+              setSuccessMsg(null);
+            }}
+            className={cn(
+              "py-2 rounded-xl text-xs font-mono font-bold uppercase tracking-wider transition-all cursor-pointer text-center",
+              !isRegister
+                ? "bg-brand-primary text-white shadow-md shadow-brand-primary/30"
+                : "text-slate-400 hover:text-white"
+            )}
+          >
+            Iniciar Sesión
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsRegister(true);
+              setErrorMsg(null);
+              setSuccessMsg(null);
+            }}
+            className={cn(
+              "py-2 rounded-xl text-xs font-mono font-bold uppercase tracking-wider transition-all cursor-pointer text-center",
+              isRegister
+                ? "bg-brand-primary text-white shadow-md shadow-brand-primary/30"
+                : "text-slate-400 hover:text-white"
+            )}
+          >
+            Crear Cuenta
+          </button>
+        </div>
+
+        {/* BOTÓN 1: GOOGLE SIGN-IN DIRECTO */}
+        <div>
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={loading}
+            className="w-full py-3.5 bg-white hover:bg-slate-100 text-black rounded-xl font-mono text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-3 transition-all cursor-pointer shadow-lg hover:scale-[1.01] active:scale-[0.99]"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+              <path
+                fill="#EA4335"
+                d="M12 5.04c1.62 0 3.08.56 4.22 1.64l3.15-3.15C17.45 1.71 14.95 1 12 1 7.35 1 3.37 3.65 1.41 7.52l3.79 2.94C6.1 7.5 8.87 5.04 12 5.04z"
+              />
+              <path
+                fill="#4285F4"
+                d="M23.49 12.27c0-.81-.07-1.59-.2-2.34H12v4.44h6.46c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-1.99 3.41-4.92 3.41-8.55z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.2 14.56c-.24-.72-.38-1.5-.38-2.31s.14-1.59.38-2.31L1.41 7c-.91 1.81-1.41 3.84-1.41 6s.5 4.19 1.41 6l3.79-2.44z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.7-2.87c-1.03.69-2.35 1.1-4.26 1.1-3.13 0-5.9-2.46-6.8-5.42L1.41 15.34C3.37 19.21 7.35 23 12 23z"
+              />
+            </svg>
+            <span>Continuar con Google</span>
+          </button>
+        </div>
+
+        {/* Separador */}
+        <div className="flex items-center my-3">
+          <div className="flex-1 h-px bg-white/10" />
+          <span className="px-3 text-[9px] font-mono font-bold text-slate-500 uppercase tracking-widest">
+            O con tu correo electrónico
+          </span>
+          <div className="flex-1 h-px bg-white/10" />
+        </div>
+
+        {/* BOTÓN 2: FORMULARIO CORREO Y CONTRASEÑA */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest block">Correo Electrónico</label>
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest block">
+              Correo Electrónico
+            </label>
             <div className="relative">
               <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                 <Mail className="w-4 h-4" />
@@ -88,7 +229,7 @@ export default function AccountAuthPortal() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="usuario@dominio.com"
+                placeholder="tu-correo@ejemplo.com"
                 required
                 className="w-full pl-10 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-xs text-white placeholder-slate-600 focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary transition-all font-mono"
               />
@@ -96,7 +237,9 @@ export default function AccountAuthPortal() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest block">Contraseña</label>
+            <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest block">
+              Contraseña
+            </label>
             <div className="relative">
               <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                 <Lock className="w-4 h-4" />
@@ -147,7 +290,7 @@ export default function AccountAuthPortal() {
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                PROCESANDO INGRESO...
+                PROCESANDO...
               </>
             ) : isRegister ? (
               <>
@@ -155,67 +298,14 @@ export default function AccountAuthPortal() {
               </>
             ) : (
               <>
-                INICIAR MI CUENTA <ArrowRight className="w-3.5 h-3.5" />
+                INICIAR SESIÓN <ArrowRight className="w-3.5 h-3.5" />
               </>
             )}
           </button>
         </form>
 
-        <div className="flex items-center my-4">
-          <div className="flex-1 h-px bg-white/5" />
-          <span className="px-3 text-[8px] font-mono font-black text-slate-600 uppercase tracking-widest">O conéctate con</span>
-          <div className="flex-1 h-px bg-white/5" />
-        </div>
-
-        {/* Alternativas */}
-        <div className="space-y-3">
-          <button
-            onClick={async () => {
-              setLoading(true);
-              setErrorMsg(null);
-              setSuccessMsg(null);
-              try {
-                await signIn();
-                setSuccessMsg('¡Sesión iniciada con éxito con Google!');
-              } catch (err: any) {
-                if (err && (err.code === 'auth/cancelled-popup-request' || err.code === 'auth/popup-closed-by-user' || err.message?.includes('popup-closed-by-user'))) {
-                  console.warn("Google Sign-In caught cancellation warning:", err);
-                  setErrorMsg('La conexión con Google fue interrumpida. Intenta de nuevo o abre la aplicación en una pestaña nueva del navegador.');
-                } else if (err.code === 'auth/popup-blocked') {
-                  console.warn("Google Sign-In caught blocked popup warning:", err);
-                  setErrorMsg('Tu navegador bloqueó la ventana de Google. Permite las ventanas emergentes e intenta de nuevo.');
-                } else {
-                  console.error("Google Sign-In caught error:", err);
-                  setErrorMsg(err.message || 'Error al iniciar sesión con tu cuenta de Google.');
-                }
-              } finally {
-                setLoading(false);
-              }
-            }}
-            disabled={loading}
-            className="w-full py-3 bg-white hover:bg-slate-100 text-black rounded-xl font-mono text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-md"
-          >
-            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-              <path
-                fill="#EA4335"
-                d="M12 5.04c1.62 0 3.08.56 4.22 1.64l3.15-3.15C17.45 1.71 14.95 1 12 1 7.35 1 3.37 3.65 1.41 7.52l3.79 2.94C6.1 7.5 8.87 5.04 12 5.04z"
-              />
-              <path
-                fill="#4285F4"
-                d="M23.49 12.27c0-.81-.07-1.59-.2-2.34H12v4.44h6.46c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-1.99 3.41-4.92 3.41-8.55z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.2 14.56c-.24-.72-.38-1.5-.38-2.31s.14-1.59.38-2.31L1.41 7c-.91 1.81-1.41 3.84-1.41 6s.5 4.19 1.41 6l3.79-2.44z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.7-2.87c-1.03.69-2.35 1.1-4.26 1.1-3.13 0-5.9-2.46-6.8-5.42L1.41 15.34C3.37 19.21 7.35 23 12 23z"
-              />
-            </svg>
-            Ingresar con Google Account
-          </button>
-
+        {/* Acceso Invitado (Modo Demo) */}
+        <div className="space-y-3 pt-2">
           <button
             type="button"
             onClick={async () => {
@@ -223,8 +313,14 @@ export default function AccountAuthPortal() {
               setErrorMsg(null);
               setSuccessMsg(null);
               try {
-                await signInAnonymously(auth);
+                const cred = await signInAnonymously(auth);
+                if (cred.user) {
+                  localStorage.setItem('futura_anon_uid', cred.user.uid);
+                }
                 setSuccessMsg('¡Ingreso como Invitado exitoso! Iniciando entorno...');
+                setTimeout(() => {
+                  onBackToLanding?.();
+                }, 500);
               } catch (err: any) {
                 console.error("Anonymous Sign-In caught error:", err);
                 setErrorMsg('El acceso de invitado no está disponible en este momento. Regístrate con tu correo o usa Google.');
@@ -233,13 +329,13 @@ export default function AccountAuthPortal() {
               }
             }}
             disabled={loading}
-            className="w-full py-3 bg-indigo-950/40 border border-indigo-800/40 text-indigo-300 hover:text-white hover:bg-indigo-900/60 rounded-xl font-mono text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
+            className="w-full py-2.5 bg-indigo-950/40 border border-indigo-800/40 text-indigo-300 hover:text-white hover:bg-indigo-900/60 rounded-xl font-mono text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
           >
-            <Sparkles className="w-4 h-4 shrink-0 text-indigo-400 animate-pulse" />
+            <Sparkles className="w-3.5 h-3.5 shrink-0 text-indigo-400 animate-pulse" />
             Acceder como Invitado (Demo Rápida)
           </button>
 
-          <div className="text-center pt-2">
+          <div className="text-center pt-1">
             <button
               onClick={() => {
                 setIsRegister(!isRegister);
@@ -253,15 +349,49 @@ export default function AccountAuthPortal() {
           </div>
         </div>
 
-        {/* Feature info */}
-        <div className="pt-2 border-t border-white/5 flex gap-2 text-[10px] text-slate-500 leading-relaxed">
-          <Info className="w-3.5 h-3.5 shrink-0 text-brand-primary mt-0.5 animate-pulse" />
-          <p>
-            Al ingresar individualmente, todas tus consultas de IA, imágenes generadas, marcas en el baúl y calendarios permanecerán seguras en tu cuenta privada.
+        {/* Términos y Privacidad notice */}
+        <div className="pt-2 border-t border-white/5 space-y-2">
+          <p className="text-[10px] text-slate-500 text-center leading-relaxed">
+            Al continuar, aceptas nuestros{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setLegalTab('terms');
+                setLegalModalOpen(true);
+              }}
+              className="text-slate-400 hover:text-brand-primary underline cursor-pointer"
+            >
+              Términos de Uso
+            </button>{' '}
+            y la{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setLegalTab('privacy');
+                setLegalModalOpen(true);
+              }}
+              className="text-slate-400 hover:text-brand-primary underline cursor-pointer"
+            >
+              Política de Privacidad
+            </button>
+            .
           </p>
+          <div className="flex gap-2 text-[10px] text-slate-500 leading-relaxed">
+            <Info className="w-3.5 h-3.5 shrink-0 text-brand-primary mt-0.5 animate-pulse" />
+            <p>
+              Tus consultas de IA, imágenes generadas, marcas en el baúl y calendarios permanecerán seguras en tu cuenta privada.
+            </p>
+          </div>
         </div>
 
       </div>
+
+      {/* Modal de Documentos Legales */}
+      <LegalDocumentsModal
+        isOpen={legalModalOpen}
+        onClose={() => setLegalModalOpen(false)}
+        initialTab={legalTab}
+      />
     </div>
   );
 }
