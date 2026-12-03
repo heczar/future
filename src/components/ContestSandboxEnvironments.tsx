@@ -79,21 +79,26 @@ function AppCommercialBanner({ cfg }: { cfg: AppPromoConfig }) {
   return (
     <div
       className={cn(
-        'w-full rounded-xl border overflow-hidden grid grid-cols-1 md:grid-cols-[240px_1fr] items-stretch',
+        'w-full rounded-xl border overflow-hidden flex flex-col md:flex-row items-stretch',
         cfg.light
           ? 'bg-white border-[#d5dee9] text-[#09152b]'
           : 'bg-black/45 border-white/10 text-slate-200'
       )}
     >
-      <div className="relative bg-black min-h-[130px] overflow-hidden">
+      <div
+        className={cn(
+          'relative w-full md:w-[300px] lg:w-[320px] aspect-video shrink-0 overflow-hidden flex items-center justify-center',
+          cfg.light ? 'bg-[#09152b]' : 'bg-[#070a12]'
+        )}
+      >
         <img
           src={cfg.image}
           alt={cfg.title}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain"
           loading="lazy"
         />
       </div>
-      <div className="p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
+      <div className="flex-1 min-w-0 p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
@@ -1480,7 +1485,7 @@ function AssetGuardContestEnv() {
                       : 'border-white/10 hover:border-white/30'
                   )}
                 >
-                  <div className="relative h-24 w-full bg-black overflow-hidden">
+                  <div className="relative aspect-video w-full bg-black overflow-hidden">
                     <img src={asset.image} alt={asset.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                     <span
                       className={cn(
@@ -1516,8 +1521,8 @@ function AssetGuardContestEnv() {
               </span>
               <span className="text-slate-400 font-mono">{selectedAsset.norm}</span>
             </div>
-            <div className="relative bg-black flex-1 min-h-[210px] max-h-[270px] overflow-hidden">
-              <img src={activeImageSrc} alt={selectedAsset.name} className="w-full h-full object-cover" />
+            <div className="relative aspect-video w-full bg-black overflow-hidden flex items-center justify-center">
+              <img src={activeImageSrc} alt={selectedAsset.name} className="w-full h-full object-contain" />
               <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1.5 rounded-lg bg-black/75 backdrop-blur-sm border border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10px]">
                 <span className="text-slate-200">{customPhotoUrl ? 'Evidencia cargada por usuario' : selectedAsset.location}</span>
                 <span className="font-mono text-amber-300">SHA: {evalResult.shaHash.slice(0, 14)}...</span>
