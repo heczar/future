@@ -528,4 +528,46 @@ app.get("/api/temp-photo/:id", (req, res) => {
   return res.status(200).send(item.buffer);
 });
 
+app.post("/api/auth/verify-turnstile", async (req, res) => {
+  try {
+    const secretKey = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim();
+    const token = String(req.body?.token || "").trim();
+
+    if (!secretKey) {
+      return res.status(200).json({ ok: true, configured: false });
+    }
+    if (!token) {
+      return res.status(400).json({ ok: false, configured: true, error: "Falta el token de verificación humana Turnstile." });
+    }
+
+    const body = new URLSearchParams();
+    body.set("secret", secretKey);
+    body.set("response", token);
+    const ip = (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"] || "").toString().split(",")[0].trim();
+    if (ip) body.set("remoteip", ip);
+
+    const verifyRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+      signal: AbortSignal.timeout(10000),
+    });
+    const verifyJson = await verifyRes.json() as { success?: boolean; "error-codes"?: string[] };
+
+    if (!verifyJson.success) {
+      return res.status(403).json({
+        ok: false,
+        configured: true,
+        error: "La verificación humana de Cloudflare Turnstile no fue válida. Intenta nuevamente.",
+        codes: verifyJson["error-codes"] || [],
+      });
+    }
+
+    return res.status(200).json({ ok: true, configured: true });
+  } catch (err: any) {
+    console.error("[TURNSTILE VERIFY ERROR]", err);
+    return res.status(500).json({ ok: false, error: "Error verificando Cloudflare Turnstile." });
+  }
+});
+
 export default app;

@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from './AuthWrapper';
-import { Mail, Lock, Sparkles, ArrowRight, ArrowLeft, Loader2, Info, AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { Mail, Lock, Sparkles, ArrowRight, ArrowLeft, Loader2, Info, ShieldCheck, AlertCircle, CheckCircle2, X, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { auth, signInAnonymously } from '../lib/firebase';
 import { cn } from '../lib/utils';
 import LegalDocumentsModal from './LegalDocumentsModal';
+
+const TURNSTILE_SITE_KEY = ((import.meta as any).env?.VITE_CLOUDFLARE_TURNSTILE_SITE_KEY || '').trim();
 
 interface AccountAuthPortalProps {
   onBackToLanding?: () => void;
@@ -12,15 +14,87 @@ interface AccountAuthPortalProps {
 }
 
 export default function AccountAuthPortal({ onBackToLanding, initialIsRegister = false }: AccountAuthPortalProps) {
-  const { signIn, signInWithEmail, signUpWithEmail } = useAuth();
+  const { signIn, signInWithEmail, signUpWithEmail, resendVerificationEmail, refreshEmailVerification } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isRegister, setIsRegister] = useState(initialIsRegister);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy'>('terms');
+
+  useEffect(() => {
+    if (!isRegister || !TURNSTILE_SITE_KEY || !turnstileContainerRef.current) return;
+
+    const renderWidget = () => {
+      const ts = (window as any).turnstile;
+      if (!ts || !turnstileContainerRef.current) return;
+      if (turnstileWidgetIdRef.current) {
+        try {
+          ts.remove(turnstileWidgetIdRef.current);
+        } catch {}
+        turnstileWidgetIdRef.current = null;
+      }
+      turnstileWidgetIdRef.current = ts.render(turnstileContainerRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        theme: 'dark',
+        callback: (token: string) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      });
+    };
+
+    if ((window as any).turnstile) {
+      renderWidget();
+      return;
+    }
+
+    const existingScript = document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');
+    if (existingScript) {
+      existingScript.addEventListener('load', renderWidget);
+      return () => existingScript.removeEventListener('load', renderWidget);
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.defer = true;
+    script.onload = renderWidget;
+    document.head.appendChild(script);
+  }, [isRegister]);
+
+  const verifyHumanOnServer = async (): Promise<boolean> => {
+    if (honeypot.trim()) {
+      setErrorMsg('Solicitud bloqueada por validación anti-bots.');
+      return false;
+    }
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      setErrorMsg('Completa la verificación humana de Cloudflare antes de continuar.');
+      return false;
+    }
+    try {
+      const resp = await fetch('/api/auth/verify-turnstile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: turnstileToken }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) {
+        setErrorMsg(data?.error || 'No se pudo validar la verificación humana. Intenta nuevamente.');
+        return false;
+      }
+      return true;
+    } catch {
+      return !TURNSTILE_SITE_KEY;
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,15 +113,31 @@ export default function AccountAuthPortal({ onBackToLanding, initialIsRegister =
 
     try {
       if (isRegister) {
-        await signUpWithEmail(email, password);
-        setSuccessMsg('¡Cuenta creada con éxito! Iniciando tu espacio FUTURA...');
+        const humanOk = await verifyHumanOnServer();
+        if (!humanOk) {
+          setLoading(false);
+          return;
+        }
+        const res = await signUpWithEmail(email, password);
+        if (res.verificationSent) {
+          setPendingVerificationEmail(email);
+          setSuccessMsg(`¡Cuenta creada! Enviamos un enlace de confirmación a ${email}.`);
+        } else {
+          setPendingVerificationEmail(email);
+          setSuccessMsg('¡Cuenta creada! Usa el botón de abajo para reenviar el correo de verificación.');
+        }
       } else {
         await signInWithEmail(email, password);
-        setSuccessMsg('¡Sesión iniciada con éxito! Conectando...');
+        if (auth.currentUser && auth.currentUser.email && !auth.currentUser.emailVerified) {
+          setPendingVerificationEmail(auth.currentUser.email);
+          setSuccessMsg('Sesión iniciada. Tu correo aún está pendiente por confirmar.');
+        } else {
+          setSuccessMsg('¡Sesión iniciada con éxito! Conectando...');
+          setTimeout(() => {
+            onBackToLanding?.();
+          }, 500);
+        }
       }
-      setTimeout(() => {
-        onBackToLanding?.();
-      }, 500);
     } catch (err: any) {
       console.error('Account Auth Error:', err);
       if (err.code === 'auth/operation-not-allowed') {
@@ -255,6 +345,33 @@ export default function AccountAuthPortal({ onBackToLanding, initialIsRegister =
             </div>
           </div>
 
+          {/* Campo honeypot invisible anti-bots */}
+          <input
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={honeypot}
+            onChange={(e) => setHoneypot(e.target.value)}
+            aria-hidden="true"
+            className="hidden"
+          />
+
+          {isRegister && (
+            <div className="rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-cyan-300 uppercase tracking-wider">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Verificación Humana (Cloudflare)</span>
+              </div>
+              {TURNSTILE_SITE_KEY ? (
+                <div ref={turnstileContainerRef} className="min-h-[65px] flex items-center justify-center" />
+              ) : (
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Protección anti-bots activa. Al crear tu cuenta enviaremos un correo de confirmación para validar tu dirección real.
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Feedback Messages */}
           <AnimatePresence mode="wait">
             {errorMsg && (
@@ -303,6 +420,68 @@ export default function AccountAuthPortal({ onBackToLanding, initialIsRegister =
             )}
           </button>
         </form>
+
+        {pendingVerificationEmail && (
+          <div className="p-4 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 space-y-3">
+            <div className="text-xs text-cyan-100 leading-relaxed">
+              <strong>Confirmación pendiente:</strong> Revisa tu bandeja de entrada o carpeta de spam en{' '}
+              <span className="font-mono text-cyan-300">{pendingVerificationEmail}</span> y haz clic en el enlace de verificación.
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  setLoading(true);
+                  setErrorMsg(null);
+                  try {
+                    const verified = await refreshEmailVerification();
+                    if (verified) {
+                      setSuccessMsg('¡Correo confirmado correctamente! Entrando...');
+                      setPendingVerificationEmail(null);
+                      setTimeout(() => onBackToLanding?.(), 400);
+                    } else {
+                      setErrorMsg('Tu correo aún aparece sin confirmar. Abre el enlace enviado a tu bandeja y vuelve a pulsar.');
+                    }
+                  } finally {
+                    setLoading(false);
+                  }
+                }}
+                className="px-3 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-[11px] cursor-pointer"
+              >
+                Ya confirmé mi correo
+              </button>
+              <button
+                type="button"
+                disabled={resendingVerification}
+                onClick={async () => {
+                  setResendingVerification(true);
+                  setErrorMsg(null);
+                  try {
+                    await resendVerificationEmail();
+                    setSuccessMsg(`Reenviamos el enlace de verificación a ${pendingVerificationEmail}.`);
+                  } catch (e: any) {
+                    setErrorMsg(e?.message || 'Espera unos segundos antes de reenviar el correo.');
+                  } finally {
+                    setResendingVerification(false);
+                  }
+                }}
+                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className={cn('w-3 h-3', resendingVerification && 'animate-spin')} />
+                <span>Reenviar correo</span>
+              </button>
+              {onBackToLanding && (
+                <button
+                  type="button"
+                  onClick={onBackToLanding}
+                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-[11px] cursor-pointer"
+                >
+                  Continuar mientras confirmo
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Acceso Invitado (Modo Demo) */}
         <div className="space-y-3 pt-2">

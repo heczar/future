@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, createContext, useContext } from 'react';
 import { auth, signIn as firebaseSignIn, signInWithEmailAndPassword, createUserWithEmailAndPassword } from '../lib/firebase';
-import { onAuthStateChanged, User, GoogleAuthProvider } from 'firebase/auth';
+import { onAuthStateChanged, User, GoogleAuthProvider, sendEmailVerification } from 'firebase/auth';
 import { Shield, Lock, Loader2 } from 'lucide-react';
 
 interface AuthContextType {
@@ -13,7 +13,9 @@ interface AuthContextType {
   accessToken: string | null;
   signIn: () => Promise<void>;
   signInWithEmail: (email: string, pass: string) => Promise<void>;
-  signUpWithEmail: (email: string, pass: string) => Promise<void>;
+  signUpWithEmail: (email: string, pass: string) => Promise<{ verificationSent: boolean }>;
+  resendVerificationEmail: () => Promise<void>;
+  refreshEmailVerification: () => Promise<boolean>;
   logout: () => void;
 }
 
@@ -96,11 +98,37 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
 
   const signUpWithEmail = async (email: string, pass: string) => {
     try {
-      await createUserWithEmailAndPassword(auth, email, pass);
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      let verificationSent = false;
+      try {
+        await sendEmailVerification(cred.user, {
+          url: typeof window !== 'undefined' ? `${window.location.origin}/` : 'https://futura.com.ve/',
+        });
+        verificationSent = true;
+      } catch (verifyErr) {
+        console.warn('No se pudo enviar correo de verificación automático:', verifyErr);
+      }
+      return { verificationSent };
     } catch (error) {
       console.error('Sign-up email error:', error);
       throw error;
     }
+  };
+
+  const resendVerificationEmail = async () => {
+    if (!auth.currentUser) {
+      throw new Error('No hay una sesión activa para reenviar la verificación.');
+    }
+    await sendEmailVerification(auth.currentUser, {
+      url: typeof window !== 'undefined' ? `${window.location.origin}/` : 'https://futura.com.ve/',
+    });
+  };
+
+  const refreshEmailVerification = async () => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    setUser(auth.currentUser);
+    return Boolean(auth.currentUser.emailVerified);
   };
 
   const logout = () => {
@@ -117,7 +145,7 @@ export default function AuthWrapper({ children }: { children: React.ReactNode })
   }
 
   return (
-    <AuthContext.Provider value={{ user, accessToken, signIn, signInWithEmail, signUpWithEmail, logout }}>
+    <AuthContext.Provider value={{ user, accessToken, signIn, signInWithEmail, signUpWithEmail, resendVerificationEmail, refreshEmailVerification, logout }}>
       {children}
     </AuthContext.Provider>
   );
