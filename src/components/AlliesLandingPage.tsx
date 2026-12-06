@@ -38,7 +38,7 @@ export const AlliesLandingPage: React.FC<AlliesLandingPageProps> = ({ onBackToAp
     if (customMessage) {
       msg += customMessage;
     } else {
-      msg += `Me interesa postular a mi empresa para el plan: *${planTitle}* en la Masterclass Sistema SPE del 26 de Noviembre en TS FOOD. `;
+      msg += `Me interesa postular a mi empresa para el plan: *${planTitle}* en el Programa de Alianzas Corporativas FUTURA (Sistema SPE). `;
       if (companyName) msg += `Empresa: *${companyName}*. `;
       if (contactName) msg += `Contacto: *${contactName}*. `;
       if (industry) msg += `Rubro: *${industry}*. `;
@@ -85,8 +85,8 @@ export const AlliesLandingPage: React.FC<AlliesLandingPageProps> = ({ onBackToAp
 
           <div className="flex items-center gap-3">
             <a 
-              href="/taller/DOSSIER_PATROCINIO_Y_EMPRESAS.pdf" 
-              download
+              href="/dossier.pdf" 
+              download="DOSSIER_EJECUTIVO_FUTURA_SOLUCIONES_TECNOLOGICAS.pdf"
               className="hidden md:inline-flex items-center gap-1.5 text-xs font-mono font-bold text-slate-300 hover:text-white px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 hover:border-amber-500/50 transition-all"
             >
               <Download className="w-3.5 h-3.5 text-amber-400" />
@@ -124,7 +124,7 @@ export const AlliesLandingPage: React.FC<AlliesLandingPageProps> = ({ onBackToAp
 
         {/* Hero Subhead */}
         <p className="text-slate-300 text-base sm:text-lg max-w-3xl mx-auto leading-relaxed font-normal">
-          Buscamos a <strong>8 compañías estratégicas</strong> para formar parte de la mesa ejecutiva y red de patrocinio oficial en la <strong>Masterclass Sistema SPE (Sistema Pentagonal de Ejecución)</strong>. Accede a auditoría 1 a 1, visibilidad de marca y tecnología de Inteligencia Artificial para tu departamento de ventas.
+          Buscamos a <strong>empresas y marcas aliadas</strong> para formar parte de nuestra red ejecutiva y ecosistema comercial bajo el <strong>Sistema SPE (Sistema Pentagonal de Ejecución)</strong>. Accede a auditoría 1 a 1, visibilidad de marca y tecnología de Inteligencia Artificial para tu departamento de ventas.
         </p>
 
         {/* Event Key Data Strip */}
@@ -170,8 +170,8 @@ export const AlliesLandingPage: React.FC<AlliesLandingPageProps> = ({ onBackToAp
             <ChevronRight className="w-4 h-4" />
           </a>
           <a 
-            href="/taller/DOSSIER_PATROCINIO_Y_EMPRESAS.pdf"
-            download
+            href="/dossier.pdf"
+            download="DOSSIER_EJECUTIVO_FUTURA_SOLUCIONES_TECNOLOGICAS.pdf"
             className="px-6 py-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white font-bold text-sm uppercase tracking-wider transition-all inline-flex items-center gap-2"
           >
             <Download className="w-4 h-4 text-amber-400" />
@@ -457,7 +457,7 @@ export const AlliesLandingPage: React.FC<AlliesLandingPageProps> = ({ onBackToAp
         <div className="hidden sm:block">
           <div className="text-xs font-bold text-white flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
-            <span>Mesa Ejecutiva: 8 Compañías VIP · TS FOOD Barcelona</span>
+            <span>Mesa Ejecutiva de Alianzas Corporativas FUTURA</span>
           </div>
           <div className="text-[11px] font-mono text-slate-400">
             Convocatoria abierta para marcas patrocinantes y directores
@@ -466,8 +466,8 @@ export const AlliesLandingPage: React.FC<AlliesLandingPageProps> = ({ onBackToAp
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <a 
-            href="/taller/DOSSIER_PATROCINIO_Y_EMPRESAS.pdf"
-            download
+            href="/dossier.pdf"
+            download="DOSSIER_EJECUTIVO_FUTURA_SOLUCIONES_TECNOLOGICAS.pdf"
             className="hidden xs:inline-flex px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-200 text-xs font-bold items-center gap-1.5 hover:text-white"
           >
             <Download className="w-3.5 h-3.5 text-amber-400" />

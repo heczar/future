@@ -515,26 +515,33 @@ export default async function handler(req: any, res: any) {
           '¿Deseas que evaluemos la topología para tu infraestructura actual por WhatsApp (+58 422-0596313)?'
         );
       }
-      if (lower.includes('spe') || lower.includes('masterclass') || lower.includes('fase')) {
+      if (lower.includes('spe') || lower.includes('fase')) {
         return (
           'El Sistema Pentagonal de Ejecución (SPE), creado por Héctor Salazar (@heczarproducer), estructura el crecimiento comercial en 5 fases:\n' +
-          '1) Investigación y Diagnóstico · 2) Estrategia y Posicionamiento · 3) Ejecución Creativa de Autoridad · 4) Optimización de Conversión · 5) Escalamiento.\n' +
-          'La Masterclass Oficial SPE enseña su aplicación práctica en ventas, Meta Ads a WhatsApp y alianzas B2B.\n\n' +
-          'Puedes explorar las 5 fases y las guías descargables en "Biblioteca PDF" o en "Quiénes Somos".'
+          '1) Investigación y Diagnóstico · 2) Estrategia y Posicionamiento · 3) Ejecución Creativa de Autoridad · 4) Optimización de Conversión · 5) Escalamiento.\n\n' +
+          'Puedes explorar las 5 fases en "SPE · Hackathon · AssetGuard" o en "Quiénes Somos".'
+        );
+      }
+      if (lower.includes('cuenta') || lower.includes('registr') || lower.includes('abrir') || lower.includes('ficha') || lower.includes('empezar')) {
+        return (
+          'Para abrir tu cuenta y llenar tu Ficha de Marca sin fricción:\n' +
+          '• 1) Usa el formulario guiado "Abrir Cuenta y Ficha de Marca" aquí mismo en el Hub Principal (Asesoría) o entra a Cuenta en el menú lateral.\n' +
+          '• 2) Ingresa tu nombre, nombre de marca (si ya lo tienes), rubro y contacto; tus datos quedan guardados sin inventar información.\n' +
+          '• 3) Si deseas acompañamiento directo de un asesor humano, escribe a WhatsApp (+58 422-0596313).'
         );
       }
       if (lower.includes('pdf') || lower.includes('biblioteca') || lower.includes('descarg') || lower.includes('enciclopedia')) {
         return (
-          'La Biblioteca FUTURA reúne 15 PDFs oficiales listos para descargar sin costo, incluyendo:\n' +
+          'La Biblioteca FUTURA reúne los PDFs oficiales vigentes listos para descargar sin costo, incluyendo:\n' +
           '• Enciclopedia de Implementación en 14 Días.\n' +
           '• Guía Técnica AssetGuard™ SHA Industrial.\n' +
           '• Compendio Ecosistema FUTURA y Logros Hackathon 2026 (4.° y 11.° Lugar).\n\n' +
-          'Abre la pestaña "Biblioteca PDF (15)" arriba para buscar por categoría y descargar el que necesites.'
+          'Abre la pestaña "Biblioteca PDF" arriba para buscar por categoría y descargar el que necesites.'
         );
       }
       return (
         'FUTURA (Future Marketing Consult F.P., RIF V-24829302-7) unifica en este Hub:\n' +
-        '• Metodología SPE de 5 Fases y Masterclass comercial.\n' +
+        '• Metodología SPE de 5 Fases y automatización comercial.\n' +
         '• Tecnología premiada en Hackathon Venezuela Innova 2026: DOCUSCAN (4.° Lugar Centinela Documental) y Desarrollo IA con VIGÍA VIAL IA / CENIT 2.0 (11.° Lugar).\n' +
         '• AssetGuard™ SHA e implementación operativa en 14 días (servidor físico local o nube).\n\n' +
         'Indícame exactamente qué tema deseas profundizar o prueba un escenario real en "Entorno de Pruebas".'
@@ -555,12 +562,12 @@ export default async function handler(req: any, res: any) {
          - 11.° Lugar Nacional en Categoría Desarrollo IA: ecosistema de visión computacional e ingeniería IA (VIGÍA VIAL IA y CENIT 2.0) junto a arquitectura FUTURA.
       3. AssetGuard™ SHA:
          - Inspecciones industriales y petroleras por voz, foto o QR con matriz RAM (COVENIN / OSHA) y sellado de integridad criptográfica SHA.
-      4. Metodología SPE (Sistema Pentagonal de Ejecución) y Masterclass SPE:
+      4. Metodología SPE (Sistema Pentagonal de Ejecución):
          - 5 Fases: Investigación, Estrategia, Ejecución, Optimización y Escalamiento.
          - Orientada a conversión comercial, pauta directa a WhatsApp y alianzas B2B.
       5. Biblioteca y Entorno de Pruebas:
          - Pestaña "Entorno de Pruebas": simulador en vivo para SPE 5 Fases, DOCUSCAN, AssetGuard™ SHA y Ruta 14 Días.
-         - Pestaña "Biblioteca PDF (15)": 15 documentos PDF oficiales descargables gratis (incluyendo Enciclopedia 14 Días, Guía AssetGuard™ SHA y Compendio Logros 2026).
+         - Pestaña "Biblioteca PDF": documentos PDF oficiales vigentes descargables gratis (incluyendo Enciclopedia 14 Días, Guía AssetGuard™ SHA, Compendio Logros 2026 y Términos vigentes).
          - Atención directa con ingeniería y dirección comercial: WhatsApp +58 422-0596313.
 
       REGLAS ESTRICTAS DE RESPUESTA:
@@ -1098,10 +1105,10 @@ export default async function handler(req: any, res: any) {
     
     ⚡ PROTOCOLO OBLIGATORIO DE ADN DE MARCA (METADATA INVISIBLE AL FINAL):
     Al final de TODA respuesta tuya, debes anexar en una nueva línea un bloque de metadatos invisible con formato exacto:
-    <!--FUTURA_DNA:{"brandName":"${activeAdvisorBrand || 'Nombre Real del Cliente'}", "niche":"Sector Formal Corto (ej: Cafetería, Odontología)", "palette":[{"hex":"#HEX","name":"Nombre Color"}], "targetAudience":"...", "valueProposition":"...", "isReadyForStudio":false}-->
+    <!--FUTURA_DNA:{"brandName":"${activeAdvisorBrand || ''}", "niche":"Sector Formal Corto (ej: Cafetería, Odontología)", "palette":[{"hex":"#HEX","name":"Nombre Color"}], "targetAudience":"...", "valueProposition":"...", "isReadyForStudio":false}-->
     
     Reglas del bloque FUTURA_DNA:
-    - "brandName": Es el nombre comercial del negocio del CLIENTE (ej. "${activeAdvisorBrand || 'Café ALMA MÍA'}"). NUNCA pongas "FUTURA" ni "FUTURA HUB".
+    - "brandName": Es ÚNICAMENTE el nombre comercial explícito del negocio del CLIENTE${activeAdvisorBrand ? ` (actual: "${activeAdvisorBrand}")` : ''}. Si el cliente aún NO ha indicado un nombre comercial concreto, DEJA "brandName": "" (vacío). PROHIBIDO poner "FUTURA", "FUTURA HUB", "Nombre Real del Cliente", "Café ALMA MÍA", profesiones genéricas o frases conversacionales.
     - "niche": Un nombre de sector claro y formal (ej. "Cafetería & Café de Especialidad", "Alimentos & Bebidas"). NUNCA oraciones conversacionales ni fragmentos de texto.
     - "palette": Si el usuario seleccionó o acordó una paleta (ej: Opción 1), incluye SOLAMENTE los colores de esa opción acordada (2 o 3 colores con hex y nombre).
     - "isReadyForStudio": Ponlo en 'false' durante los Pasos 1, 2 y 3. Ponlo en 'true' ÚNICAMENTE en el Paso 4 cuando el cliente haya definido o acordado nombre, nicho, colores y propuesta, y estés invitándolo a pasar al estudio a generar los 4 logotipos.

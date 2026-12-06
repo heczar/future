@@ -101,7 +101,7 @@ test('SPE 5 Fases, Ecosistema Unificado (Sandbox + 14 Días) y Quiénes Somos in
   assert.ok(unified.includes('SANDBOX_PRESETS'), 'FuturaUnifiedEcosystemHub debe incluir entorno Sandbox de pruebas');
 
   const about = fs.readFileSync(path.join(ROOT, 'src/components/AboutUsHub.tsx'), 'utf8');
-  assert.ok(about.includes('Masterclass') && about.includes('HACKATHON_AWARDS'), 'AboutUsHub debe integrar Masterclass Marketing SPE y logros del Hackathon');
+  assert.ok(about.includes('SPE') && about.includes('HACKATHON_AWARDS'), 'AboutUsHub debe integrar Sistema SPE y logros del Hackathon');
 
   const sidebar = fs.readFileSync(path.join(ROOT, 'src/components/Sidebar.tsx'), 'utf8');
   assert.ok(sidebar.includes('quienes_somos') && sidebar.includes('sandbox') && sidebar.includes('biblioteca'), 'Sidebar debe incluir Sistema Unificado, Sandbox, Biblioteca PDF y Quiénes Somos');

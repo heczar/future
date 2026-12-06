@@ -239,7 +239,7 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
       </AnimatePresence>
 
       {/* Unified Fast Checkout Modal (Portaled directly to document.body) */}
-      {typeof document !== 'undefined' && createPortal(
+      {false && typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
           {isCheckoutModalOpen && selectedPlan && (
             <div 
@@ -379,57 +379,43 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
                   <div className="space-y-3 animate-fadeIn">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-mono font-bold text-amber-400 uppercase tracking-wider">
-                        Datos de Binance Pay (Dólares / USDT)
+                        Datos de Binance Pay (Dólares / USDT · Monto Libre)
                       </span>
                     </div>
                     <p className="text-xs text-slate-300 font-sans">
-                      Abre tu app de Binance, escanea el código QR oficial o transfiere <strong>${selectedPlan.price.toFixed(2)} USD (USDT)</strong> al ID de Binance:
+                      Abre tu app de Binance Pay y envía el monto que prefieras o el de tu plan (<strong>${selectedPlan.price.toFixed(2)} USD / USDT</strong>) usando nuestro ID o correo oficial:
                     </p>
 
-                    <div className="flex flex-col sm:flex-row items-center gap-3 bg-white/5 p-3 rounded-xl border border-white/10">
-                      <div 
-                        onClick={() => setIsQrExpanded(true)}
-                        className="group relative w-36 h-36 bg-white rounded-xl p-2 flex items-center justify-center shrink-0 border-2 border-amber-500/40 shadow-lg shadow-amber-500/10 cursor-pointer hover:border-amber-400 transition-all hover:scale-105"
-                        title="Haz clic para agrandar el código QR"
-                      >
-                        <img 
-                          src="/binance_qr.png" 
-                          alt="Binance Pay QR Oficial" 
-                          className="w-full h-full object-contain"
-                        />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg flex flex-col items-center justify-center gap-1 text-white">
-                          <Maximize2 className="w-6 h-6 drop-shadow-md text-amber-300" />
-                          <span className="text-[9px] font-mono font-black uppercase tracking-wider bg-black/80 px-1.5 py-0.5 rounded text-amber-300">
-                            Agrandar
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2.5 flex-1 w-full text-left">
-                        <div className="flex items-center justify-between gap-2 font-mono">
-                          <div>
-                            <span className="text-[8px] text-slate-400 block uppercase">ID Oficial de Binance Pay</span>
-                            <strong className="text-sm sm:text-base text-amber-300 tracking-wider font-mono select-all">407858283</strong>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy('407858283', 'ID de Binance')}
-                            className="px-2.5 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                          >
-                            <Copy className="w-3.5 h-3.5" /> Copiar ID
-                          </button>
+                    <div className="bg-white/5 p-3.5 rounded-xl border border-white/10 space-y-2.5 text-left">
+                      <div className="flex items-center justify-between gap-2 font-mono">
+                        <div>
+                          <span className="text-[8px] text-slate-400 block uppercase">ID Oficial de Binance Pay</span>
+                          <strong className="text-sm sm:text-base text-amber-300 tracking-wider font-mono select-all">407858283</strong>
                         </div>
                         <button
                           type="button"
-                          onClick={() => setIsQrExpanded(true)}
-                          className="w-full py-1.5 px-3 bg-white/5 hover:bg-white/10 border border-amber-500/20 hover:border-amber-500/40 text-amber-300 rounded-lg text-[10px] font-mono font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                          onClick={() => handleCopy('407858283', 'ID de Binance')}
+                          className="px-2.5 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer"
                         >
-                          <Maximize2 className="w-3 h-3" /> Ver Código QR en Pantalla Completa
+                          <Copy className="w-3.5 h-3.5" /> Copiar ID
                         </button>
-                        <p className="text-[10px] text-slate-400 leading-tight">
-                          💡 Escanea desde tu app Binance en segundos o ingresa el ID manualmente.
-                        </p>
                       </div>
+                      <div className="flex items-center justify-between gap-2 font-mono pt-2 border-t border-white/5">
+                        <div>
+                          <span className="text-[8px] text-slate-400 block uppercase">Email de Binance Pay</span>
+                          <strong className="text-xs sm:text-sm text-amber-200 font-mono select-all">heczaroficial@gmail.com</strong>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('heczaroficial@gmail.com', 'Email de Binance')}
+                          className="px-2.5 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> Copiar Email
+                        </button>
+                      </div>
+                      <p className="text-[10px] text-slate-400 leading-tight pt-1">
+                        💡 Envía directamente desde tu app de Binance ingresando el monto exacto que desees transferir (sin monto fijo).
+                      </p>
                     </div>
                   </div>
                 )}
@@ -618,7 +604,7 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
     )}
 
     {/* Fullscreen Binance QR Modal (Portaled directly to document.body) */}
-    {typeof document !== 'undefined' && createPortal(
+    {false && typeof document !== 'undefined' && createPortal(
       <AnimatePresence>
         {isQrExpanded && (
           <div 
@@ -1346,7 +1332,7 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
                       </>
                     ) : (
                       <>
-                        ENVIAR REPORTE DE PAGO (${selectedPlan ? selectedPlan.price.toFixed(2) : '10.00'} USD) <Check className="w-4 h-4" />
+                        ENVIAR REPORTE DE PAGO{selectedPlan ? ` ($${selectedPlan.price.toFixed(2)} USD)` : ''} <Check className="w-4 h-4" />
                       </>
                     )}
                   </button>

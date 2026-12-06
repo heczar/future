@@ -800,14 +800,6 @@ function VigiaVialContestEnv() {
           </button>
           <button
             type="button"
-            onClick={handleExportCsv}
-            className="px-3 py-1.5 rounded-full bg-[#0f213d] border border-[#1d375f] hover:border-[#f25c24] text-white inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Download className="w-3 h-3" />
-            <span>Exportar CSV</span>
-          </button>
-          <button
-            type="button"
             onClick={() => setShowConfigModal((v) => !v)}
             className="px-3 py-1.5 rounded-full bg-[#f25c24] hover:bg-[#ff6e38] text-white font-semibold cursor-pointer"
           >
@@ -1576,14 +1568,6 @@ function AssetGuardContestEnv() {
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Evaluar Riesgo + Sello SHA</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadActa}
-                className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs text-white inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 text-amber-300" />
-                <span>Descargar Acta</span>
               </button>
               <button
                 type="button"

@@ -45,7 +45,7 @@ import { detectNicheBadge, getNicheVisualEnvironment } from '../utils/nicheDetec
 import { getProvenNichePresets, TOP_NICHE_SELECTOR_OPTIONS } from '../services/nicheBackgroundLibrary';
 import { generateCompellingCopyOptions } from '../services/creativeCopyOptimizer';
 import { interpretBrandIntent, saveBrandCreativeDna, SemanticBrandIntent } from '../services/brandIntelligenceService';
-import { extractColorsFromText, isGenericProfessionOrRole, isPlaceholderBrand, isDesignFeedbackOrInstruction } from '../services/brandBriefingHubService';
+import { extractColorsFromText, isGenericProfessionOrRole, isPlaceholderBrand, isDesignFeedbackOrInstruction, isConversationalPhraseOrFeedback } from '../services/brandBriefingHubService';
 import { analyzeBrandSemantics } from '../services/universalSemanticEngine';
 import { matchExhaustiveTaxonomy } from '../services/taxonomyDictionary';
 
@@ -100,6 +100,31 @@ export default function AdvisoryHub({
       return storedMode;
     }
     return initialMode || 'consultation';
+  });
+
+  const [showFichaEditor, setShowFichaEditor] = useState(false);
+  const [fichaSavedMsg, setFichaSavedMsg] = useState(false);
+  const [manualFicha, setManualFicha] = useState<{
+    brandName: string;
+    niche: string;
+    targetAudience: string;
+    valueProposition: string;
+  }>(() => {
+    try {
+      const saved = localStorage.getItem('futura_manual_brand_ficha');
+      if (saved) return JSON.parse(saved);
+      const intake = localStorage.getItem('futura_pending_brand_intake');
+      if (intake) {
+        const parsed = JSON.parse(intake);
+        return {
+          brandName: parsed.brandName || '',
+          niche: parsed.niche || '',
+          targetAudience: '',
+          valueProposition: '',
+        };
+      }
+    } catch {}
+    return { brandName: '', niche: '', targetAudience: '', valueProposition: '' };
   });
 
   // Sync with external initialMode changes (e.g. navigating from vault)
@@ -326,8 +351,33 @@ export default function AdvisoryHub({
   // ==========================================
   // CHAT / ADVISORY LOGIC & BRAND DNA EXTRACTION
   // ==========================================
+  const isValidBrandNameCandidate = (raw: string): boolean => {
+    const candidate = String(raw || '').replace(/["'»«*]/g, '').trim();
+    if (candidate.length < 2 || candidate.length > 45) return false;
+    const upper = candidate.toUpperCase();
+    if (
+      upper === 'FUTURA' ||
+      upper.includes('FUTURA HUB') ||
+      upper.includes('ESTUDIO CREATIVO') ||
+      upper.includes('CREATIVE STUDIO') ||
+      /^(nombre real del cliente|caf[eé] alma m[ií]a|dulcer[ií]a nany|mi marca|tu marca|mi negocio|tu negocio|nueva marca|sin nombre|por definir|definiendo marca|sistema pentagonal|identidad visual|muestra de dise[nñ]o|propuesta de valor|cliente ideal|p[uú]blico objetivo|paleta de colores|abrir cuenta|ficha de marca|estrategia|marketing|publicidad)$/i.test(candidate) ||
+      /^(un|una|el|la|los|las|este|esta|mi|tu|de|para|con|sin)\b/i.test(candidate)
+    ) {
+      return false;
+    }
+    if (
+      isPlaceholderBrand(candidate) ||
+      isGenericProfessionOrRole(candidate) ||
+      isDesignFeedbackOrInstruction(candidate) ||
+      isConversationalPhraseOrFeedback(candidate)
+    ) {
+      return false;
+    }
+    return true;
+  };
+
   const extractAdvisoryDna = (messages: { role: 'user' | 'model'; text: string }[], currentBrand?: ProjectContext): ExtractedAdvisoryDna => {
-    let brandName = (currentBrand && !isPlaceholderBrand(currentBrand.name)) ? currentBrand.name.trim() : '';
+    let brandName = (currentBrand && isValidBrandNameCandidate(currentBrand.name)) ? currentBrand.name.trim() : '';
     let niche = currentBrand?.description || '';
     let targetAudience = '';
     let valueProposition = '';
@@ -347,7 +397,7 @@ export default function AdvisoryHub({
       if (dnaMatch && dnaMatch[1]) {
         try {
           const parsed = JSON.parse(dnaMatch[1].trim());
-          if (parsed.brandName && parsed.brandName.trim().toUpperCase() !== 'FUTURA' && !isGenericProfessionOrRole(parsed.brandName)) {
+          if (parsed.brandName && isValidBrandNameCandidate(parsed.brandName)) {
             if (!brandName) brandName = parsed.brandName.trim();
           }
           if (parsed.niche && typeof parsed.niche === 'string' && parsed.niche.trim().length <= 45 && !parsed.niche.toLowerCase().includes('con muchísimas')) {
@@ -372,48 +422,19 @@ export default function AdvisoryHub({
       }
     }
 
-    // 1. Extraer nombre de marca comercial (Fallback Heurístico Resistente)
-    if (!brandName || brandName.toUpperCase() === 'FUTURA') {
-      brandName = '';
-      // A) Búsqueda en negritas Markdown (soporta minúsculas/mayúsculas mixtas como **Café ALMA MÍA**)
-      const boldMatches = fullText.match(/\*\*([A-Za-zÁÉÍÓÚáéíóúñÑ0-9\.\s&,'\-]{2,45}?)\*\*/g);
-      if (boldMatches) {
-        for (const bm of boldMatches) {
-          const candidate = bm.replace(/\*\*/g, '').trim();
-          const upper = candidate.toUpperCase();
-          if (
-            candidate.length >= 2 &&
-            upper !== 'FUTURA' &&
-            !upper.includes('FUTURA HUB') &&
-            !upper.includes('ESTUDIO CREATIVO') &&
-            !upper.includes('CREATIVE STUDIO') &&
-            !upper.startsWith('PASO ') &&
-            !upper.startsWith('OPCIÓN ') &&
-            !upper.startsWith('OPCION ') &&
-            !/^(IMPORTANTE|NOTA|CONSEJO|ATENCIÓN|RESUMEN|LÍMITE|ERROR|REGLA|AVISO|CONSULTA|TIENDAS Y EMPRESAS|CLIENTES|COLORES|PROPUESTA|VALOR|ESTRATEGIA)$/i.test(candidate) &&
-            !isGenericProfessionOrRole(candidate) &&
-            !isDesignFeedbackOrInstruction(candidate)
-          ) {
-            brandName = candidate;
-            break;
-          }
-        }
-      }
-
-      // B) Búsqueda por denominación gramatical directa
-      if (!brandName) {
-        const m = fullText.match(/(?:para|marca|llamada|llamado|empresa|caf[ée]|negocio)\s+([A-Za-zÁÉÍÓÚáéíóúñÑ0-9\.\s&,'\-]{2,35}?)(?:[\.\?,]|\s+sea|\s+es|\s+como|\s+creará|\s+único)/i);
+    // 1. Extraer nombre de marca SOLO si el usuario lo declaró explícitamente (nunca desde encabezados en negritas de la IA)
+    if (!brandName) {
+      const userTextOnly = userMessages.map((m) => m.text).join('\n');
+      const explicitPatterns = [
+        /(?:mi\s+marca\s+(?:se\s+llama|es)|mi\s+negocio\s+(?:se\s+llama|es)|mi\s+empresa\s+(?:se\s+llama|es)|se\s+llama|nombre\s*[:=]|marca\s*[:=])\s*["'«]?([A-Za-zÁÉÍÓÚáéíóúñÑ0-9\.&,'\- ]{2,40}?)(?:["'»\.\,\n]|$)/i,
+      ];
+      for (const pat of explicitPatterns) {
+        const m = userTextOnly.match(pat);
         if (m && m[1]) {
           const cand = m[1].trim();
-          const candUpper = cand.toUpperCase();
-          if (
-            candUpper !== 'FUTURA' &&
-            !candUpper.includes('FUTURA') &&
-            !isGenericProfessionOrRole(cand) &&
-            !isDesignFeedbackOrInstruction(cand) &&
-            !/^(un|una|el|la|los|las|este|esta|mi|tu)$/i.test(cand)
-          ) {
+          if (isValidBrandNameCandidate(cand)) {
             brandName = cand;
+            break;
           }
         }
       }
@@ -624,10 +645,22 @@ export default function AdvisoryHub({
     reader.readAsDataURL(file);
   };
 
-  // ADN destilado en vivo de la conversación activa
+  // ADN destilado en vivo de la conversación activa + prioridad de Ficha Manual (cero alucinaciones)
   const activeDna = useMemo(() => {
-    return extractAdvisoryDna(chatMessages, activeBrand);
-  }, [chatMessages, activeBrand]);
+    const extracted = extractAdvisoryDna(chatMessages, activeBrand);
+    const mergedBrand = manualFicha.brandName.trim() || extracted.brandName;
+    const mergedNiche = manualFicha.niche.trim() || extracted.niche;
+    const mergedAudience = manualFicha.targetAudience.trim() || extracted.targetAudience;
+    const mergedProp = manualFicha.valueProposition.trim() || extracted.valueProposition;
+    return {
+      ...extracted,
+      brandName: mergedBrand,
+      niche: mergedNiche,
+      targetAudience: mergedAudience,
+      valueProposition: mergedProp,
+      isComplete: Boolean(mergedBrand && mergedNiche) || extracted.isComplete,
+    };
+  }, [chatMessages, activeBrand, manualFicha]);
 
   // Load saved conversations on mount
   useEffect(() => {
@@ -1492,16 +1525,133 @@ export default function AdvisoryHub({
                       </span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleNewChat}
-                    className="px-3 py-1.5 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/20 text-[11px] font-mono text-violet-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
-                    title="Iniciar una nueva conversación para asesorar otra marca"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-violet-400" />
-                    <span>+ Consultar otra marca</span>
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowFichaEditor((v) => !v)}
+                      className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-[11px] font-mono text-slate-200 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
+                      title="Llenar o corregir la Ficha de Marca manualmente"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>{showFichaEditor ? 'Cerrar Ficha' : 'Ficha de Marca'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNewChat}
+                      className="px-3 py-1.5 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/20 text-[11px] font-mono text-violet-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+                      title="Iniciar una nueva conversación para asesorar otra marca"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-violet-400" />
+                      <span>+ Consultar otra marca</span>
+                    </button>
+                  </div>
                 </div>
+
+                {showFichaEditor && (
+                  <div className="px-6 py-4 bg-black/50 border-b border-white/10 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-mono font-bold text-cyan-300 uppercase tracking-wider">
+                        Ficha de Marca Directa (Sin Alucinaciones)
+                      </span>
+                      {fichaSavedMsg && (
+                        <span className="text-[11px] font-mono text-emerald-400">✓ Ficha guardada</span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input
+                        type="text"
+                        value={manualFicha.brandName}
+                        onChange={(e) => setManualFicha((p) => ({ ...p, brandName: e.target.value }))}
+                        placeholder="Nombre comercial de tu marca (ej: Café Sol)"
+                        className="rounded-xl bg-white/5 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                      />
+                      <input
+                        type="text"
+                        value={manualFicha.niche}
+                        onChange={(e) => setManualFicha((p) => ({ ...p, niche: e.target.value }))}
+                        placeholder="Rubro / Nicho (ej: Cafetería, Odontología)"
+                        className="rounded-xl bg-white/5 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                      />
+                      <input
+                        type="text"
+                        value={manualFicha.targetAudience}
+                        onChange={(e) => setManualFicha((p) => ({ ...p, targetAudience: e.target.value }))}
+                        placeholder="Cliente ideal (ej: Empresas y familias en Caracas)"
+                        className="rounded-xl bg-white/5 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                      />
+                      <input
+                        type="text"
+                        value={manualFicha.valueProposition}
+                        onChange={(e) => setManualFicha((p) => ({ ...p, valueProposition: e.target.value }))}
+                        placeholder="Propuesta diferencial (ej: Entrega el mismo día)"
+                        className="rounded-xl bg-white/5 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-400">
+                        Estos datos tienen prioridad sobre la detección automática y te permiten producir directo en 1 clic.
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              localStorage.setItem('futura_manual_brand_ficha', JSON.stringify(manualFicha));
+                              if (manualFicha.brandName || manualFicha.niche) {
+                                localStorage.setItem(
+                                  'futura_active_advisory_context',
+                                  `Marca: ${manualFicha.brandName || 'Sin definir'} | Nicho: ${manualFicha.niche || 'General'} | Cliente Ideal: ${manualFicha.targetAudience || 'General'} | Propuesta: ${manualFicha.valueProposition || 'Diferencial'}`
+                                );
+                              }
+                            } catch {}
+                            setFichaSavedMsg(true);
+                            setTimeout(() => setFichaSavedMsg(false), 2500);
+                          }}
+                          className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs cursor-pointer"
+                        >
+                          Guardar Ficha
+                        </button>
+                        {onNavigateToStudio && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const bName = manualFicha.brandName.trim() || activeDna.brandName || 'Mi Marca';
+                                const nName = manualFicha.niche.trim() || activeDna.niche || 'Comercio y Servicios';
+                                onNavigateToStudio('logos', activeBrand?.id || '', undefined, undefined, `Logotipo corporativo profesional para ${bName}. Rubro: ${nName}. ${manualFicha.valueProposition ? `Diferencial: ${manualFicha.valueProposition}.` : ''}`);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs cursor-pointer"
+                            >
+                              🎨 Producir Logos
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const bName = manualFicha.brandName.trim() || activeDna.brandName || 'Mi Marca';
+                                const nName = manualFicha.niche.trim() || activeDna.niche || 'Comercio y Servicios';
+                                onNavigateToStudio('flyers', activeBrand?.id || '', undefined, { brandName: bName, niche: nName }, `Flyer publicitario comercial para ${bName}. Rubro: ${nName}. ${manualFicha.valueProposition || ''}`);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold text-xs cursor-pointer"
+                            >
+                              📣 Producir Flyer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const bName = manualFicha.brandName.trim() || activeDna.brandName || 'Mi Marca';
+                                const nName = manualFicha.niche.trim() || activeDna.niche || 'Comercio y Servicios';
+                                onNavigateToStudio('products', activeBrand?.id || '', undefined, undefined, `Mockup comercial 3D para ${bName} (${nName}).`);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs cursor-pointer"
+                            >
+                              📦 Mockup 3D
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Chat messages */}
                 <div 

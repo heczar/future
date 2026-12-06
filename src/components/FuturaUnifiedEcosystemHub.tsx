@@ -187,7 +187,7 @@ function buildDeterministicAdvisoryFallback(question: string): string {
       '• Días 5–7: Integración de Hub SPE 5 Fases, DOCUSCAN o AssetGuard™ SHA.\n' +
       '• Días 8–10: Calibración en Entorno de Pruebas (Sandbox) con casos reales.\n' +
       '• Días 11–14: Puesta en producción, capacitación y entrega documental.\n\n' +
-      'Descarga la Enciclopedia de Implementación en 14 Días en "Biblioteca PDF (15)".'
+      'Descarga la Enciclopedia de Implementación en 14 Días en "Biblioteca PDF".'
     );
   }
   if (q.includes('docuscan') || q.includes('centinela') || q.includes('4')) {
@@ -195,7 +195,7 @@ function buildDeterministicAdvisoryFallback(question: string): string {
       'DOCUSCAN obtuvo el 4.° Lugar Nacional en Centinela Documental (Hackathon Venezuela Innova 2026).\n' +
       '• Audita facturas, comprobantes de Pago Móvil y recaudos con PyMuPDF + OCR + OpenCV.\n' +
       '• Anonimiza datos sensibles ([DATO_PROTEGIDO]) antes de cualquier consulta IA.\n\n' +
-      'Pruébalo en "Entorno de Pruebas" o descarga su ficha en "Biblioteca PDF (15)".'
+      'Pruébalo en "Entorno de Pruebas" o descarga el Compendio en "Biblioteca PDF".'
     );
   }
   if (q.includes('hackathon') || q.includes('11') || q.includes('vigia') || q.includes('vigía') || q.includes('cenit')) {
@@ -209,7 +209,7 @@ function buildDeterministicAdvisoryFallback(question: string): string {
   if (q.includes('assetguard') || q.includes('sha') || q.includes('ram')) {
     return (
       'FUTURA AssetGuard™ SHA gestiona inspecciones industriales y petroleras por voz, foto o QR con clasificación automática de riesgo bajo matriz RAM (COVENIN / OSHA) y sellado criptográfico SHA en servidor físico o nube.\n\n' +
-      'Descarga la Guía AssetGuard™ SHA en "Biblioteca PDF (15)".'
+      'Descarga la Guía AssetGuard™ SHA en "Biblioteca PDF".'
     );
   }
   if (q.includes('servidor') || q.includes('fisico') || q.includes('físico') || q.includes('nube')) {
@@ -218,7 +218,7 @@ function buildDeterministicAdvisoryFallback(question: string): string {
       `Coordina arquitectura directa por WhatsApp (${FUTURA_CHANNELS.publicWhatsappDisplay}).`
     );
   }
-  return `Sobre "${question.trim()}": en FUTURA (Future Marketing Consult F.P., RIF V-24829302-7) integramos el Hub SPE 5 Fases, los sistemas del Hackathon 2026 (DOCUSCAN 4.° Lugar Centinela Documental · VIGÍA VIAL IA y CENIT 2.0 11.° Lugar Desarrollo IA) y AssetGuard™ SHA con despliegue en 14 días. Prueba cualquier motor en "Entorno de Pruebas", descarga los PDFs en "Biblioteca PDF (15)" o escríbenos al WhatsApp ${FUTURA_CHANNELS.publicWhatsappDisplay}.`;
+  return `Sobre "${question.trim()}": en FUTURA (Future Marketing Consult F.P., RIF V-24829302-7) integramos el Hub SPE 5 Fases, los sistemas del Hackathon 2026 (DOCUSCAN 4.° Lugar Centinela Documental · VIGÍA VIAL IA y CENIT 2.0 11.° Lugar Desarrollo IA) y AssetGuard™ SHA con despliegue en 14 días. Prueba cualquier motor en "Entorno de Pruebas", descarga los PDFs en "Biblioteca PDF (${DOWNLOADABLE_INFO_DOCS.length})" o escríbenos al WhatsApp ${FUTURA_CHANNELS.publicWhatsappDisplay}.`;
 }
 
 function mapInitialTab(initialSubTab?: EcosystemSubTab): { top: TopPillId; suite: SuiteModuleId } {
@@ -289,6 +289,44 @@ export default function FuturaUnifiedEcosystemHub({
   const [docSearch, setDocSearch] = useState('');
   const [showRoadmap, setShowRoadmap] = useState(false);
 
+  // Flujo guiado sin alucinaciones para abrir cuenta + Ficha de Marca
+  const [intakeOwner, setIntakeOwner] = useState('');
+  const [intakeBrand, setIntakeBrand] = useState('');
+  const [intakeNiche, setIntakeNiche] = useState('');
+  const [intakeContact, setIntakeContact] = useState('');
+  const [intakeSaved, setIntakeSaved] = useState(false);
+
+  const handleSaveGuidedIntake = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!intakeOwner.trim() && !intakeBrand.trim() && !intakeNiche.trim()) return;
+    const payload = {
+      ownerName: intakeOwner.trim(),
+      brandName: intakeBrand.trim(),
+      niche: intakeNiche.trim(),
+      contact: intakeContact.trim(),
+      updatedAt: Date.now(),
+    };
+    try {
+      localStorage.setItem('futura_pending_brand_intake', JSON.stringify(payload));
+      localStorage.setItem(
+        'futura_manual_brand_ficha',
+        JSON.stringify({
+          brandName: payload.brandName,
+          niche: payload.niche,
+          targetAudience: '',
+          valueProposition: '',
+        })
+      );
+      if (payload.brandName || payload.niche) {
+        localStorage.setItem(
+          'futura_active_advisory_context',
+          `Responsable: ${payload.ownerName || 'Cliente'} | Marca: ${payload.brandName || 'Por definir'} | Rubro: ${payload.niche || 'General'}`
+        );
+      }
+    } catch {}
+    setIntakeSaved(true);
+  };
+
   const topPills: Array<{ id: TopPillId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'asesoria', label: 'Asesoría', icon: MessageSquare },
     { id: 'sandbox', label: 'Entorno de Pruebas', icon: FlaskConical },
@@ -328,7 +366,7 @@ export default function FuturaUnifiedEcosystemHub({
       const rawReply = await chatWithAdvisor(
         q,
         apiHistory,
-        'Hub Atención FUTURA (SPE, Hackathon 2026, AssetGuard SHA, 14 días, 15 PDFs)',
+        'Hub Atención FUTURA (SPE, Hackathon 2026, AssetGuard SHA, 14 días, Biblioteca PDF)',
         undefined,
         'hub_concierge',
         'logos',
@@ -573,6 +611,135 @@ export default function FuturaUnifiedEcosystemHub({
                 </button>
               </div>
             </div>
+
+            {/* Flujo Guiado de Apertura de Cuenta & Ficha de Marca (Cero Alucinaciones) */}
+            <div className="w-full min-w-0 rounded-2xl bg-white/[0.02] border border-cyan-500/25 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-cyan-400" />
+                    <span>Abrir Cuenta &amp; Llenar Ficha de Marca (Sin Fricción)</span>
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Registra tus datos exactos sin interpretaciones automáticas para pasar directo a tu cuenta, al Hub SPE o a atención personalizada.
+                  </p>
+                </div>
+                {intakeSaved && (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[11px] font-mono">
+                    ✓ Ficha lista
+                  </span>
+                )}
+              </div>
+
+              <form onSubmit={handleSaveGuidedIntake} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <input
+                  type="text"
+                  value={intakeOwner}
+                  onChange={(e) => {
+                    setIntakeOwner(e.target.value);
+                    setIntakeSaved(false);
+                  }}
+                  placeholder="Tu nombre y apellido"
+                  className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+                <input
+                  type="text"
+                  value={intakeBrand}
+                  onChange={(e) => {
+                    setIntakeBrand(e.target.value);
+                    setIntakeSaved(false);
+                  }}
+                  placeholder="Nombre de tu marca (si ya tienes)"
+                  className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+                <input
+                  type="text"
+                  value={intakeNiche}
+                  onChange={(e) => {
+                    setIntakeNiche(e.target.value);
+                    setIntakeSaved(false);
+                  }}
+                  placeholder="Rubro o actividad (ej: Barbería)"
+                  className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+                <input
+                  type="text"
+                  value={intakeContact}
+                  onChange={(e) => {
+                    setIntakeContact(e.target.value);
+                    setIntakeSaved(false);
+                  }}
+                  placeholder="WhatsApp o correo de contacto"
+                  className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+                <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs cursor-pointer"
+                  >
+                    Guardar Ficha de Marca
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!intakeSaved && (intakeOwner || intakeBrand || intakeNiche)) {
+                        handleSaveGuidedIntake({ preventDefault: () => {} } as React.FormEvent);
+                      }
+                      setActiveTab('account');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs cursor-pointer"
+                  >
+                    {profile?.id || profile?.email ? 'Ir a Mi Cuenta' : 'Abrir Cuenta Gratis'}
+                  </button>
+                  {onNavigateToStudio && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!intakeSaved && (intakeOwner || intakeBrand || intakeNiche)) {
+                          handleSaveGuidedIntake({ preventDefault: () => {} } as React.FormEvent);
+                        }
+                        const brandLabel = intakeBrand.trim() || 'Mi Marca';
+                        const nicheLabel = intakeNiche.trim() || 'Comercio y Servicios';
+                        onNavigateToStudio(
+                          'logos',
+                          '',
+                          undefined,
+                          undefined,
+                          `Logotipo corporativo profesional para ${brandLabel}. Rubro: ${nicheLabel}.`
+                        );
+                      }}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:brightness-110 text-white font-bold text-xs cursor-pointer"
+                    >
+                      ⚡ Producir Directo en Estudio
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!intakeSaved && (intakeOwner || intakeBrand || intakeNiche)) {
+                        handleSaveGuidedIntake({ preventDefault: () => {} } as React.FormEvent);
+                      }
+                      handleSelectTopPill('suite');
+                      setSuiteModule('spe');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-semibold text-xs cursor-pointer"
+                  >
+                    Ir al Hub SPE con mi Ficha
+                  </button>
+                  <a
+                    href={buildPublicWhatsappUrl(
+                      `Hola FUTURA 👋 Quiero atención personalizada para abrir mi cuenta y trabajar mi marca.\n• Responsable: ${intakeOwner || 'Por indicar'}\n• Marca: ${intakeBrand || 'Por definir'}\n• Rubro: ${intakeNiche || 'Por indicar'}\n• Contacto: ${intakeContact || 'Este WhatsApp'}`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-semibold text-xs inline-flex items-center gap-1.5"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Atención Personalizada WhatsApp</span>
+                  </a>
+                </div>
+              </form>
+            </div>
           </div>
         )}
       </div>
@@ -664,7 +831,7 @@ export default function FuturaUnifiedEcosystemHub({
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex flex-wrap gap-1.5">
-                {(['Todos', 'Enciclopedia 14 Días', 'Hackathon 2026', 'AssetGuard™ SHA', 'Masterclass SPE', 'Corporativo & Legal'] as const).map((cat) => (
+                {(['Todos', 'Enciclopedia 14 Días', 'AssetGuard™ SHA', 'Corporativo & Legal'] as const).map((cat) => (
                   <button
                     key={cat}
                     type="button"

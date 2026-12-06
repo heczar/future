@@ -72,7 +72,7 @@ export default function AboutUsHub({ onOpenUnifiedHub }: AboutUsHubProps) {
             </h1>
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-              <strong>{FUTURA_CHANNELS.legalEntity}</strong> (RIF: <strong>{FUTURA_CHANNELS.rif}</strong>) es la firma detrás de <strong>FUTURA OS ({FUTURA_CHANNELS.website.replace('https://', '')})</strong>. Combinamos el <strong>Sistema Pentagonal de Ejecución (SPE)</strong> —validado en nuestras <em>Masterclass de Marketing SPE</em>— con sistemas industriales de Inteligencia Artificial desarrollados bajo estándar SDD y reconocidos en el <strong>Hackathon Venezuela Innova 2026</strong>, con despliegue operativo en <strong>14 días</strong>.
+              <strong>{FUTURA_CHANNELS.legalEntity}</strong> (RIF: <strong>{FUTURA_CHANNELS.rif}</strong>) es la firma detrás de <strong>FUTURA OS ({FUTURA_CHANNELS.website.replace('https://', '')})</strong>. Combinamos el <strong>Sistema Pentagonal de Ejecución (SPE)</strong> con sistemas industriales de Inteligencia Artificial desarrollados bajo estándar SDD y reconocidos en el <strong>Hackathon Venezuela Innova 2026</strong>, con despliegue operativo en <strong>14 días</strong>.
             </p>
 
             <div className="flex flex-wrap gap-2.5 pt-1">
@@ -178,45 +178,45 @@ export default function AboutUsHub({ onOpenUnifiedHub }: AboutUsHubProps) {
         </div>
       </section>
 
-      {/* MASTERCLASS MARKETING SPE + PROGRAMA FORMATIVO */}
+      {/* SISTEMA PENTAGONAL DE EJECUCIÓN (SPE) */}
       <section className="p-5 sm:p-7 rounded-3xl bg-gradient-to-br from-[#120b1f] via-[#0c0d18] to-[#080a10] border border-pink-500/30 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-white/10 pb-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-500/15 border border-pink-400/40 text-pink-300 text-[10px] font-mono font-bold uppercase tracking-wider">
               <Presentation className="w-3.5 h-3.5" />
-              Formación Empresarial & Metodología Propia
+              Metodología Comercial Propia
             </div>
             <h2 className="text-xl sm:text-3xl font-display font-black text-white">
-              Masterclass de Marketing <span className="text-pink-400">SPE</span> · Sistema Pentagonal de Ejecución
+              Sistema Pentagonal de Ejecución <span className="text-pink-400">SPE</span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
-              Nuestra metodología formativa probada en sala y co-working en vivo: <strong>4 horas prácticas</strong> donde empresas y emprendedores estructuran su cliente ideal, anuncios 8K con IA, lectura real de algoritmos y cierre directo por WhatsApp. Disponible en modalidad <strong>In-Company / Talleres Corporativos</strong> y ejecutada en tiempo real dentro de nuestro <strong>Hub SPE</strong>.
+              Nuestra metodología operativa probada en campo para empresas y emprendedores: estructura tu cliente ideal, anuncios 8K con IA, lectura real de algoritmos y cierre directo por WhatsApp dentro de nuestro <strong>Hub SPE</strong>.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
             <a
-              href="/downloads/Dossier_Comercial_Masterclass_SPE_26Nov.pdf"
-              download="Dossier_Masterclass_Marketing_SPE_FUTURA.pdf"
+              href="/dossier.pdf"
+              download="DOSSIER_EJECUTIVO_FUTURA_SOLUCIONES_TECNOLOGICAS.pdf"
               target="_blank"
               rel="noopener noreferrer"
               className="px-4 py-2.5 rounded-xl bg-pink-500/20 hover:bg-pink-500/30 border border-pink-400/40 text-pink-200 font-mono font-bold text-xs flex items-center gap-1.5"
             >
               <Download className="w-4 h-4" />
-              <span>Dossier Masterclass SPE</span>
+              <span>Dossier Ejecutivo FUTURA</span>
             </a>
             <a
-              href={buildPublicWhatsappUrl('Hola Héctor 👋 Vi la sección Quiénes Somos / Masterclass Marketing SPE y quiero solicitar una capacitación o asesoría SPE para mi empresa.')}
+              href={buildPublicWhatsappUrl('Hola Héctor 👋 Vi la sección Quiénes Somos / Sistema SPE y quiero solicitar una asesoría SPE para mi empresa.')}
               target="_blank"
               rel="noopener noreferrer"
               className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-pink-500 to-purple-600 hover:brightness-110 text-white font-black text-xs uppercase tracking-wider flex items-center gap-1.5"
             >
               <MessageCircle className="w-4 h-4" />
-              <span>Solicitar Masterclass In-Company</span>
+              <span>Solicitar Asesoría SPE</span>
             </a>
           </div>
         </div>
 
-        {/* 5 Pilares de la Masterclass SPE con Diapositivas Reales */}
+        {/* 5 Pilares del Sistema SPE */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {MASTERCLASS_SPE_MODULES.map((mod) => (
             <div key={mod.step} className="rounded-2xl bg-black/50 border border-white/10 overflow-hidden flex flex-col">

@@ -263,7 +263,7 @@ export default function AdminBroadcastEmail({ users, currentUserEmail }: AdminBr
             <div className="pt-2 border-t border-white/10 text-[9px] text-slate-500 font-mono space-y-1">
               <div>📱 WhatsApp: +58 0412-9486239 / +58 0422-0596313</div>
               <div>📸 Instagram: @futuremarketingconsult | 🌐 www.futura.com.ve</div>
-              <div>📍 Sede Oficial Masterclass: TS FOOD · Barcelona, Edo. Anzoátegui</div>
+              <div>🏢 Future Marketing Consult F.P. · RIF V-24829302-7</div>
             </div>
           </div>
         </div>

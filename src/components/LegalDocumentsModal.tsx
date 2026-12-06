@@ -51,10 +51,10 @@ export default function LegalDocumentsModal({ isOpen, onClose, initialTab = 'ter
               <div>
                 <h3 className="text-lg font-black text-white uppercase tracking-tight font-display flex items-center gap-2">
                   <span>Marco Legal & Condiciones de Uso</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">Vigencia 2026</span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">Dic 2026</span>
                 </h3>
                 <p className="text-[11px] text-slate-400 font-mono">
-                  Future Marketing Consult • Ecosistema Creativo FUTURA
+                  Future Marketing Consult F.P. (RIF V-24829302-7) • Ecosistema FUTURA
                 </p>
               </div>
             </div>
@@ -115,10 +115,10 @@ export default function LegalDocumentsModal({ isOpen, onClose, initialTab = 'ter
                     Cláusula 1: Objeto y Alcance del Ecosistema FUTURA
                   </h4>
                   <p>
-                    <strong>FUTURA</strong> es una plataforma SaaS (<em>Software as a Service</em>) desarrollada y operada por <strong>Future Marketing Consult</strong>. Provee servicios avanzados de asistencia creativa, generación de logotipos vectoriales, diseño de afiches y flyers comerciales, carruseles publicitarios correlativos, maquetas 3D de producto (mockups) y consultoría estratégica de marca mediante modelos de Inteligencia Artificial y Visión Computacional.
+                    <strong>FUTURA</strong> es una plataforma SaaS (<em>Software as a Service</em>) desarrollada y operada por <strong>Future Marketing Consult F.P. (RIF V-24829302-7)</strong>. Provee asistencia creativa (logotipos, flyers, carruseles, mockups 3D y copys), consultoría estratégica mediante el <strong>Sistema Pentagonal de Ejecución (SPE 5 Fases)</strong> y un <strong>Entorno de Pruebas (Sandbox)</strong> demostrativo para DOCUSCAN, VIGÍA VIAL IA, CENIT 2.0 y AssetGuard™ SHA.
                   </p>
                   <p>
-                    Los servicios se prestan de manera omnicanal a través del <strong>Estudio Web</strong> y el <strong>Agente Oficial de WhatsApp</strong>, compartiendo las mismas directivas de identidad, control de calidad y saldo de créditos.
+                    Los servicios se prestan de manera omnicanal a través del <strong>Estudio Web (futura.com.ve)</strong> y el <strong>Canal Oficial de WhatsApp (+58 422-0596313)</strong>. Las simulaciones ejecutadas en el Entorno de Pruebas tienen carácter exclusivamente demostrativo, aplican anonimización local (<em>Zero-Retention / [DATO_PROTEGIDO]</em>) y no sustituyen dictámenes médicos, legales ni de seguridad industrial certificados.
                   </p>
                 </section>
 
@@ -200,9 +200,9 @@ export default function LegalDocumentsModal({ isOpen, onClose, initialTab = 'ter
                   </p>
                   <div className="p-4 bg-white/5 rounded-2xl border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <p className="text-[11px] font-bold text-white uppercase">Future Marketing Consult • Dirección Legal & Soporte</p>
-                      <p className="text-xs text-brand-primary font-mono font-bold">futuremarketingconsult@gmail.com</p>
-                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">Plataforma Web: https://futura.com.ve</p>
+                      <p className="text-[11px] font-bold text-white uppercase">Future Marketing Consult F.P. (RIF V-24829302-7) • Dirección Legal & Soporte</p>
+                      <p className="text-xs text-brand-primary font-mono font-bold">HeczarOficial@gmail.com · WhatsApp +58 422-0596313</p>
+                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">Plataforma Web: https://futura.com.ve/terminos</p>
                     </div>
                     <div className="flex gap-2 shrink-0">
                       <button

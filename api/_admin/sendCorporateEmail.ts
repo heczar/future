@@ -300,7 +300,7 @@ export function generateCorporateEmailHtml(data: {
         <div class="contact-title">Canales de Asistencia y Atención Directa:</div>
         <div>📱 <strong>Líneas Oficiales:</strong> +58 0412-9486239 / +58 0422-0596313</div>
         <div>📸 <strong>Instagram:</strong> @futuremarketingconsult &nbsp;|&nbsp; 🌐 <strong>Portal:</strong> www.futura.com.ve</div>
-        <div>📍 <strong>Sede Oficial Masterclass:</strong> TS FOOD · Barcelona, Estado Anzoátegui</div>
+        <div>🏢 <strong>Future Marketing Consult F.P.</strong> · RIF V-24829302-7</div>
         <div style="margin-top: 12px; font-size: 11px; color: #475569;">
           FUTURA SPE © 2026 · Todos los derechos reservados. Este es un mensaje oficial emitido por los servidores de Future Marketing Consult.
         </div>

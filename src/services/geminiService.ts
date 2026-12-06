@@ -398,7 +398,7 @@ Recuerda: El marketing efectivo consiste simplemente en conectar de manera hones
           "• Días 5-7: Integración de Hub SPE 5 Fases, DOCUSCAN y/o AssetGuard™ SHA.\n" +
           "• Días 8-10: Pruebas en Entorno Sandbox con casos reales.\n" +
           "• Días 11-14: Puesta en producción, capacitación y cierre documental.\n\n" +
-          "Descarga la Enciclopedia de Implementación en 14 Días en 'Biblioteca PDF (15)'."
+          "Descarga la Enciclopedia de Implementación en 14 Días en 'Biblioteca PDF'."
         );
       }
       if (rawMsg.includes("docuscan") || rawMsg.includes("centinela") || rawMsg.includes("4")) {
@@ -406,13 +406,13 @@ Recuerda: El marketing efectivo consiste simplemente en conectar de manera hones
           "DOCUSCAN — 4.° Lugar Nacional en Centinela Documental (Hackathon Venezuela Innova 2026):\n" +
           "• Audita facturas, Pago Móvil y recaudos con PyMuPDF + OCR + OpenCV.\n" +
           "• Anonimiza datos sensibles ([DATO_PROTEGIDO]) antes de cualquier consulta IA.\n\n" +
-          "Pruébalo en 'Entorno de Pruebas' o descarga su ficha técnica en 'Biblioteca PDF (15)'."
+          "Pruébalo en 'Entorno de Pruebas' o descarga el Compendio en 'Biblioteca PDF'."
         );
       }
       if (rawMsg.includes("assetguard") || rawMsg.includes("sha")) {
         return (
           "AssetGuard™ SHA automatiza inspecciones industriales por voz, foto o QR con clasificación de riesgo bajo matriz RAM (COVENIN / OSHA) y sellado criptográfico SHA en servidor físico o nube.\n\n" +
-          "Descarga la Guía AssetGuard™ SHA en 'Biblioteca PDF (15)'."
+          "Descarga la Guía AssetGuard™ SHA en 'Biblioteca PDF'."
         );
       }
       if (rawMsg.includes("servidor") || rawMsg.includes("fisico") || rawMsg.includes("físico")) {
@@ -431,7 +431,7 @@ Recuerda: El marketing efectivo consiste simplemente en conectar de manera hones
       }
       return (
         "FUTURA (Future Marketing Consult F.P., RIF V-24829302-7) integra el Hub SPE 5 Fases, DOCUSCAN (4.° Lugar Centinela Documental), VIGÍA VIAL IA y CENIT 2.0 (11.° Lugar Desarrollo IA) y AssetGuard™ SHA con implementación en 14 días.\n\n" +
-        "Explora el simulador en 'Entorno de Pruebas' o descarga cualquiera de los 15 PDFs en 'Biblioteca PDF (15)'."
+        "Explora el simulador en 'Entorno de Pruebas' o descarga los documentos vigentes en 'Biblioteca PDF'."
       );
     }
 
@@ -2470,7 +2470,7 @@ export async function chatWithAdvisor(
           - Implementación en 14 días (nube o servidor físico local): Días 1-4 Auditoría, 5-7 Integración, 8-10 Pruebas Sandbox, 11-14 Producción.
           - Hackathon Venezuela Innova 2026: 4.° Lugar Nacional en Centinela Documental (DOCUSCAN) y 11.° Lugar Nacional en Desarrollo IA (VIGÍA VIAL IA y CENIT 2.0).
           - AssetGuard™ SHA: inspecciones industriales con matriz RAM (COVENIN/OSHA) y sellado criptográfico SHA.
-          - SPE 5 Fases y Masterclass SPE de Héctor Salazar (@heczarproducer).
+          - SPE 5 Fases creado por Héctor Salazar (@heczarproducer).
           - 15 PDFs oficiales en Biblioteca PDF y WhatsApp +58 422-0596313.
           Reglas: responde directo y preciso en español sin inventar marcas, sin <!--FUTURA_DNA:...-->, sin ** ni ###, con viñetas "• " simples.
         `;
@@ -2535,25 +2535,14 @@ export async function chatWithAdvisor(
         - Al recopilar todo lo que el cliente menciona, FUTURA estructura de forma unificada el ADN completo de la marca.
         - CREADORES: Si preguntan por tus creadores o fundadores, responde que FUTURA fue creada por Future Marketing Consult (Marca Registrada ®) y Héctor Salazar, mejor conocido como heczarproducer, director creativo y creador de la Metodología SPE.
 
-        🎟️ MASTERCLASS OFICIAL FUTURA SPE (JUEVES 26 DE NOVIEMBRE 2026 - TS FOOD BARCELONA):
-        - Si el usuario pregunta por la Masterclass, el evento, taller presencial, el 26 de noviembre, TS FOOD Barcelona, entradas o stands:
-          * EVENTO: Masterclass Oficial FUTURA SPE (Sistema Pentagonal de Ejecución).
-          * FECHA: Jueves 26 de Noviembre de 2026 (3:00 PM - 7:00 PM).
-          * SEDE: TS FOOD · Barcelona, Estado Anzoátegui.
-          * ENTRADA GENERAL: $20 USD (o en Bs al cambio oficial BCV).
-          * STANDS Y EXHIBIDORES: Paquetes desde $25 USD (Básico $25, Estándar $55, VIP Titanium $110 con tarima).
-          * MESA DIRECTIVA VIP: Auditoría 1 a 1 de negocios con Héctor Salazar (@heczarproducer).
-          * MARCAS ALIADAS OFICIALES: Electrinautic, Comercializadora OVG, Dr. Miguel Belisario, BitechMkt, Tapicería La Humildad, ReinasFit, Tefi Rojas Lady Barber, La Nueva Alarcón Producciones, MO Servicios y Mantenimiento, Servicios LR.
-          * ATENCIÓN & RESERVAS DIRECTAS: WhatsApp 0412-9486239 / 0422-0596313 • Instagram @futuremarketingconsult.
-
         🚀 EMBUDO COMERCIAL DEL SISTEMA PENTAGONAL DE EJECUCIÓN (SPE):
         - Si el cliente busca asesoría para vender más o estructurar su marca, desglosa los 5 pilares del SPE:
           1. Identidad Visual de Autoridad (Logos 3D, Medallones dorados, Emblemas).
           2. Contenidos & Copys Persuasivos de Respuesta Directa.
           3. Tráfico con Anuncios en Meta Ads directo al WhatsApp.
-          4. Ecosistema de Alianzas y Stands B2B.
+          4. Ecosistema de Alianzas B2B.
           5. Protocolos de Cierre y Conversión.
-        - Invítalo a asistir a la Masterclass el 26 de Noviembre en TS Food o a coordinar un trabajo personalizado vía WhatsApp con Dirección al 0412-9486239 / 0422-0596313.
+        - Invítalo a coordinar un trabajo personalizado vía WhatsApp con Dirección al 0422-0596313.
 
         ⚡ CRITERIO ESTRICTO (EL MATERIAL DE CREATIVE STUDIO ES PAGO):
         - El Creative Studio (Paso 2) es la herramienta técnica de producción por créditos. Por ello, FUTURA aplica un criterio estricto:

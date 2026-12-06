@@ -268,15 +268,9 @@ Caso del prospecto: ${demoInput.trim()}`;
                 <div className="text-[11px] font-mono text-cyan-400 uppercase tracking-wider">{activeProject.category}</div>
                 <h3 className="text-2xl font-display font-black text-white mt-0.5">{activeProject.name}</h3>
               </div>
-              <a
-                href={activeProject.dossierPdfUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-xs font-mono font-bold inline-flex items-center gap-2"
-              >
-                <Download className="w-4 h-4" />
-                <span>Dossier Técnico PDF</span>
-              </a>
+              <span className="px-3 py-1.5 rounded-xl bg-cyan-500/10 border border-cyan-400/30 text-cyan-200 text-[11px] font-mono font-bold">
+                Entorno de Demostración
+              </span>
             </div>
 
             {/* Métricas verificadas */}

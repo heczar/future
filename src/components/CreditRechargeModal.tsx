@@ -341,7 +341,21 @@ export default function CreditRechargeModal({
               </div>
               <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Binance Pay (Email / ID):</span>
+                  <span className="text-slate-400">Binance Pay ID (Cualquier monto):</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono font-bold text-amber-300 text-[11px]">407858283</span>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard('407858283', 'binanceId', 'ID Binance Pay')}
+                      className="p-1 hover:text-amber-400 transition-colors cursor-pointer"
+                      title="Copiar ID de Binance Pay"
+                    >
+                      {copiedKey === 'binanceId' ? <Check className="w-3.5 h-3.5 text-amber-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Email Binance:</span>
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono font-bold text-amber-300 text-[11px]">heczaroficial@gmail.com</span>
                     <button
@@ -354,6 +368,9 @@ export default function CreditRechargeModal({
                     </button>
                   </div>
                 </div>
+                <p className="text-[10px] text-slate-400 pt-1">
+                  💡 Envía el monto que prefieras o el del paquete elegido directo en tu app de Binance (sin monto fijo).
+                </p>
               </div>
             </>
           )}
