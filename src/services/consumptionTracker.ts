@@ -194,19 +194,19 @@ export const RENDER_PRICING = TOKEN_PRICING;
  */
 export const CONSULT_QUOTA_MESSAGES = {
   free_daily_warn: (used: number, limit: number) =>
-    `⚠️ Has usado ${used} de tus ${limit} consultas diarias gratuitas. Cuando se agoten, podrás continuar mañana o activar una membresía para más consultas.`,
+    `⚠️ Has usado ${used} de tus ${limit} consultas diarias gratuitas. Cuando se agoten, podrás continuar mañana o adquirir un Pack de Fichas sin vencimiento.`,
   free_monthly_warn: (used: number, limit: number) =>
-    `⚠️ Has usado ${used} de tus ${limit} consultas gratuitas este mes. Al agotarse, necesitarás una membresía para continuar.`,
+    `⚠️ Has usado ${used} de tus ${limit} consultas gratuitas este mes. Al agotarse, puedes adquirir un Pack de Fichas sin vencimiento.`,
   free_exhausted: () =>
-    `🚫 Has alcanzado tu límite de consultas gratuitas. Para continuar con asesoría ilimitada y acceso a diseño profesional, activa una membresía: Pilot \$10 / Pro \$22 / Agency \$45.`,
+    `🚫 Has alcanzado tu límite de consultas gratuitas. Adquiere un Pack de Fichas sin vencimiento: Inicio \$5 (12 fichas) / Pro Boost \$15 (45 fichas) / Master \$30 (100 fichas).`,
   pilot_daily_warn: (used: number, limit: number) =>
-    `ℹ️ Has usado ${used}/${limit} consultas de hoy (Plan Pilot). Al llegar al límite diario, se reinicia mañana.`,
+    `ℹ️ Has usado ${used}/${limit} consultas de hoy. Al llegar al límite diario, se reinicia mañana.`,
   pilot_monthly_warn: (used: number, limit: number) =>
-    `ℹ️ Has usado ${used}/${limit} consultas este mes (Plan Pilot). Considera actualizar a Pro o Agency para más capacidad.`,
+    `ℹ️ Has usado ${used}/${limit} consultas este mes. Puedes ampliar con un Pack Pro Boost ($15) o Master ($30).`,
   pro_monthly_warn: (used: number, limit: number) =>
-    `ℹ️ Has usado ${used}/${limit} consultas este mes (Plan Pro). El plan Agency ofrece 2500 consultas/mes.`,
+    `ℹ️ Has usado ${used}/${limit} consultas este mes.`,
   monthly_exhausted_paid: (planName: string) =>
-    `⚠️ Alcanzaste el límite mensual de consultas de tu plan ${planName}. Tu cuota se renueva el 1° del próximo mes. Para mayor capacidad, considera actualizar tu plan.`
+    `⚠️ Alcanzaste el límite mensual de consultas (${planName}). Tu cuota se renueva el 1° del próximo mes.`
 };
 
 /**
@@ -290,10 +290,10 @@ export async function assertHasQuota(
       const dailyLimit = cons.dailyConsultsLimit ?? 5;
       const monthlyLimit = cons.monthlyConsultsLimit ?? 15;
       if ((cons.dailyConsultsUsed || 0) >= dailyLimit) {
-        throw new Error(`CONSULT_QUOTA_EXHAUSTED: Alcanzaste tu límite diario de ${dailyLimit} asesorías SPE. Activa una membresía para ampliar tu capacidad o espera al reinicio de mañana.`);
+        throw new Error(`CONSULT_QUOTA_EXHAUSTED: Alcanzaste tu límite diario de ${dailyLimit} asesorías SPE. Adquiere un Pack de Fichas sin vencimiento o espera al reinicio de mañana.`);
       }
       if ((cons.monthlyConsultsUsed || 0) >= monthlyLimit) {
-        throw new Error(`CONSULT_QUOTA_EXHAUSTED: Alcanzaste tu límite mensual de ${monthlyLimit} asesorías SPE. Activa o mejora tu membresía para continuar sin límites.`);
+        throw new Error(`CONSULT_QUOTA_EXHAUSTED: Alcanzaste tu límite mensual de ${monthlyLimit} asesorías SPE. Adquiere un Pack de Fichas sin vencimiento para continuar.`);
       }
     }
 

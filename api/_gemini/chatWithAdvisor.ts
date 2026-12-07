@@ -997,7 +997,9 @@ export default async function handler(req: any, res: any) {
       if (!isExplicitGenerationPrompt || isAskingQuestions) {
         parsed.isFullyUnderstood = false;
         parsed.triggerGeneration = 'none';
-        parsed.quickReplies = [];
+        if (!Array.isArray(parsed.quickReplies)) {
+          parsed.quickReplies = [];
+        }
       } else {
         const hasRealBrand = parsed.brandName && !/^(nueva marca|mi marca|sin nombre|nombre_real_extraido)( \d+)?$/i.test(String(parsed.brandName).trim());
         if (hasRealBrand && isExplicitGenerationPrompt) {
@@ -1009,31 +1011,91 @@ export default async function handler(req: any, res: any) {
 
       return res.status(200).json(parsed);
     } catch (studioErr: any) {
-      console.warn("[FUTURA STUDIO AI] Error en modo futura_studio, respondiendo fallback:", studioErr.message);
+      console.warn("[FUTURA STUDIO AI] Error en modo futura_studio, respondiendo guía SPE paso a paso:", studioErr.message);
       const fallbackColors = extractColorsFromPrompt(message || '');
-      const hasBrand = !!effectiveContextBrand && !/^(nueva marca|mi marca|sin nombre)( \d+)?$/i.test(effectiveContextBrand);
-      
-      let inferredNiche = "Comercio & Servicios";
-      const lowerMsg = (message || '').toLowerCase();
-      if (lowerMsg.includes('afro house') || lowerMsg.includes('house') || lowerMsg.includes('dj') || lowerMsg.includes('música') || lowerMsg.includes('musica') || lowerMsg.includes('evento')) {
-        inferredNiche = "DJ / Música & Entretenimiento (Afro House)";
+      const rawBrandCandidate = effectiveContextBrand || explicitBrandFromUser || '';
+      const hasBrand = !!rawBrandCandidate && !/^(nueva marca|mi marca|sin nombre)( \d+)?$/i.test(rawBrandCandidate);
+
+      const nicheMatchCtx = (brandContext || '').match(/Nicho \/ Actividad:\s*"([^"]+)"/i);
+      const existingNiche = nicheMatchCtx && nicheMatchCtx[1] && !/^(Comercio General|Comercio & Servicios|General)$/i.test(nicheMatchCtx[1].trim())
+        ? nicheMatchCtx[1].trim()
+        : '';
+      const hasExistingPalette = /Paleta Acordada:\s*(?!Por definir)/i.test(brandContext || '');
+
+      let inferredNiche = existingNiche;
+      const combinedText = `${message || ''} ${rawBrandCandidate}`.toLowerCase();
+      if (!inferredNiche) {
+        if (/inversion|inmobili|construct|ingenier|proyect|consultor/i.test(combinedText)) {
+          inferredNiche = 'Inversiones, Proyectos & Servicios Corporativos';
+        } else if (/barber|corte|peluquer|salon|belleza|estet/i.test(combinedText)) {
+          inferredNiche = 'Barbería & Estética';
+        } else if (/comida|hamburg|pizza|restauran|pastel|panad|cafe|cafeter/i.test(combinedText)) {
+          inferredNiche = 'Gastronomía & Alimentos';
+        } else if (/salud|medic|clinic|odont|dental|farmac/i.test(combinedText)) {
+          inferredNiche = 'Salud & Clínicas';
+        } else if (/ropa|moda|calzado|tienda|boutique/i.test(combinedText)) {
+          inferredNiche = 'Moda & Comercio';
+        } else if (/afro house|dj|music|músic|evento/i.test(combinedText)) {
+          inferredNiche = 'Música & Entretenimiento';
+        }
       }
 
-      const defaultReply = hasBrand
-        ? `¡Entendido! Hemos registrado tus indicaciones para ${effectiveContextBrand} con estética ${fallbackColors.length > 0 ? fallbackColors.map(c => c.name).join(' y ') : 'personalizada'}. La Ficha de Marca está sincronizada en tiempo real.`
-        : (fallbackColors.length > 0 || lowerMsg.includes('afro house') || lowerMsg.includes('logo') || lowerMsg.includes('mezclo'))
-          ? `¡Excelente! He registrado tus especificaciones de diseño visual y nicho musical en la Ficha de Marca. Tu identidad avanza con coherencia.`
-          : "¿Cómo se llama tu negocio, empresa o marca para colocar su nombre en las propuestas?";
+      let guidedReply = '';
+      let guidedQuickReplies: Array<{ label: string; text: string }> = [];
+
+      if (!hasBrand) {
+        guidedReply =
+          '¡Bienvenido a FUTURA! Para comenzar a construir tu proyecto en la Ficha de Marca, dime:\n\n' +
+          '1️⃣ ¿Cuál es el **nombre comercial** de tu empresa o marca? *(Si aún no tienes, dime a qué se dedica y te propongo 3 nombres)*.';
+        guidedQuickReplies = [
+          { label: 'Ya tengo un nombre', text: 'Mi marca se llama ' },
+          { label: 'No tengo nombre aún', text: 'Aún no tengo nombre, necesito ideas para mi rubro' },
+        ];
+      } else if (!inferredNiche) {
+        guidedReply =
+          `¡Perfecto! Ya registré **${rawBrandCandidate}** en tu Ficha de Marca. 🏛️\n\n` +
+          `Para pasar al siguiente paso y armar tu proyecto sin errores, cuéntame:\n` +
+          `2️⃣ **¿A qué se dedica exactamente ${rawBrandCandidate}?** *(ej. ventas al mayor, constructora, restaurante, servicios técnicos, salud...)*`;
+        guidedQuickReplies = [
+          { label: 'Comercio / Ventas', text: `${rawBrandCandidate} se dedica a ventas y distribución comercial` },
+          { label: 'Servicios Corporativos', text: `${rawBrandCandidate} ofrece servicios profesionales y proyectos` },
+          { label: 'Alimentos / Comida', text: `${rawBrandCandidate} es del sector gastronomía y alimentos` },
+        ];
+      } else if (fallbackColors.length === 0 && !hasExistingPalette) {
+        guidedReply =
+          `Excelente, tenemos **${rawBrandCandidate}** en el rubro **${inferredNiche}**. 🎨\n\n` +
+          `3️⃣ **¿Qué estilo y colores representan mejor a tu marca** y **qué deseas crear primero**?\n` +
+          `• Ejemplo: *"Estilo elegante en Azul Marino y Dorado, quiero hacer primero el logotipo"* o *"Estilo moderno para un flyer promocional"*.`;
+        guidedQuickReplies = [
+          { label: 'Elegante (Azul + Dorado)', text: `Prefiero estilo elegante en Azul Marino y Dorado para ${rawBrandCandidate}` },
+          { label: 'Moderno (Negro + Turquesa)', text: `Prefiero estilo moderno en Negro y Turquesa para ${rawBrandCandidate}` },
+          { label: 'Crear Logotipo Oficial', text: `Quiero diseñar las 4 propuestas de logotipo para ${rawBrandCandidate}` },
+          { label: 'Crear Flyer Comercial', text: `Quiero diseñar un flyer promocional para ${rawBrandCandidate}` },
+        ];
+      } else {
+        guidedReply =
+          `¡Todo listo en tu Ficha de Marca para **${rawBrandCandidate}** (${inferredNiche})! ✅\n\n` +
+          `Puedes elegir qué producir ahora mismo o hacer clic en cualquiera de las opciones del panel derecho (**Producción Creativa 360°**):\n` +
+          `• **1. Logotipo Oficial** (4 variantes vectoriales)\n` +
+          `• **2. Flyer Comercial** (formato 4:5 para redes y WhatsApp)\n` +
+          `• **3. Mockup 3D** (empaque o producto personalizado)`;
+        guidedQuickReplies = [
+          { label: `🚀 Producir 4 Logos`, text: `Diseñar 4 propuestas oficiales de logotipo para ${rawBrandCandidate}` },
+          { label: `📣 Producir Flyer 4:5`, text: `Diseñar un flyer comercial para ${rawBrandCandidate}` },
+          { label: `📦 Producir Mockup 3D`, text: `Diseñar un mockup comercial 3D para ${rawBrandCandidate}` },
+        ];
+      }
 
       return res.status(200).json({
-        replyText: defaultReply,
-        brandName: effectiveContextBrand || '',
+        replyText: guidedReply,
+        brandName: rawBrandCandidate,
         niche: inferredNiche,
-        visualSymbolConcept: "Identidad visual de alto impacto",
-        typographyStyle: "moderno",
-        palette: fallbackColors.length > 0 ? fallbackColors : [{ hex: "#000000", name: "Negro" }, { hex: "#FFFFFF", name: "Blanco" }],
-        isFullyUnderstood: hasBrand,
-        quickReplies: []
+        visualSymbolConcept: inferredNiche ? `Identidad visual para ${inferredNiche}` : '',
+        typographyStyle: '',
+        palette: fallbackColors,
+        isFullyUnderstood: false,
+        triggerGeneration: 'none',
+        quickReplies: guidedQuickReplies,
       });
     }
   }
@@ -1072,11 +1134,11 @@ export default async function handler(req: any, res: any) {
       • Si comparte vivencias cotidianas de su negocio, anécdotas o dificultades con sus clientes, escúchalo como una socia estratégica sabia, aportando reflexiones claras que conecten con la mente y emociones de su cliente ideal.
       • Si el usuario menciona que viene de TikTok, por una muestra gratis, o pregunta por planes y membresías:
         - Explícale que puede crear su **Muestra de Diseño de Cortesía** para evaluar el calibre de arte de FUTURA sin costo.
-        - Preséntale con entusiasmo el acompañamiento continuo de FUTURA a través de las **Membresías Oficiales**:
-          * PILOT ($10 USD / Bs): 25 creaciones HD, copys ilimitados y validación rápida.
-          * PRO ($22 USD / Bs): 70 creaciones 4K Ultra, campañas completas y sincronización (el plan más popular).
-          * AGENCY ($45 USD / Bs): 150 creaciones 8K Master, multimarca y prioridad VIP.
-      • Solo cuando la conversación lo amerite o el cliente desee materializar su identidad, preséntale con entusiasmo las soluciones técnicas de FUTURA (Logos 4 variantes, Flyers 8K, Mockups 3D o Membresías).
+        - Preséntale con entusiasmo los **Packs de Fichas Visuales de Pago Único Sin Vencimiento** (sin mensualidades):
+          * Pack Inicio ($5 USD / Bs): 12 fichas visuales de pago único sin vencimiento.
+          * FUTURA Pro Boost ($15 USD / Bs): 45 fichas visuales 4K (el más elegido).
+          * FUTURA Master ($30 USD / Bs): 100 fichas visuales 8K, multimarca total.
+      • Solo cuando la conversación lo amerite o el cliente desee materializar su identidad, preséntale con entusiasmo las soluciones técnicas de FUTURA (Logos 4 variantes, Flyers 8K, Mockups 3D o Packs de Fichas).
     - ¡PROHIBIDO FORZAR UN NOMBRE DE MARCA A PARTIR DE PREGUNTAS CONVERSACIONALES ("CUENTAME DE TI", "QUIEN ERES", "QUIENES SON TUS CREADORES", "HOLA", ETC.)! Si no hay nombre comercial, deja brandName vacío.
 
     🌱 ACOMPAÑAMIENTO EN LA EVOLUCIÓN CREATIVA DEL CLIENTE:

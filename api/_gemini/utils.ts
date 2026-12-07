@@ -729,6 +729,48 @@ export async function callMultiProviderLlm(options: {
     console.warn("[FUTURA LLM ENGINE] Gemini attempt failed, trying fallback to NVIDIA NIM / Groq / OpenRouter / OVHcloud...", geminiErr);
   }
 
+  // 1B. Try Together AI Chat Completions (verified active in production)
+  const togetherKeys = [
+    process.env.TOGETHER_API_KEY,
+    process.env.TOGETHER_AI_API_KEY,
+  ].filter(Boolean).map(k => String(k).trim()).filter(k => k.length > 10 && !k.startsWith('TMpFqSap'));
+
+  const togetherChatModels = [
+    "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  ];
+
+  for (const tKey of togetherKeys) {
+    for (const tModel of togetherChatModels) {
+      try {
+        const res = await fetchWithTimeout("https://api.together.ai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${tKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            model: tModel,
+            messages: openAiMessages,
+            temperature,
+            max_tokens: 1536
+          })
+        }, 10000);
+
+        if (res.ok) {
+          const data = await res.json();
+          const text = data?.choices?.[0]?.message?.content;
+          if (text && text.trim()) {
+            console.log(`[FUTURA LLM ENGINE] Successfully generated via Together AI (${tModel})`);
+            return text.trim();
+          }
+        }
+      } catch (tErr) {
+        console.warn(`[FUTURA LLM ENGINE] Together AI (${tModel}) failed:`, tErr);
+      }
+    }
+  }
+
   // 2. Try NVIDIA NIM LLM (integrate.api.nvidia.com)
   const nvidiaKeys = [
     customNvidiaKey,

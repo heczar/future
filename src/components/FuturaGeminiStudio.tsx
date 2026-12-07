@@ -2965,13 +2965,13 @@ export default function FuturaGeminiStudio({
           `### 💳 Recarga Directa de Créditos en FUTURA\n\n` +
           `He abierto la ventana de **Recarga Directa** en tu pantalla para que actives tus créditos al instante.\n\n` +
           `📌 **Paquetes Oficiales:**\n` +
-          `* **Pack Básico (+25 Créditos / $10 USD):** Ideal para logotipos vectoriales 8K y afiches comerciales.\n` +
-          `* **Pack Crecimiento (+70 Créditos / $22 USD):** Campañas completas, producto personalizado y catálogos.\n` +
-          `* **Pack Agencia (+150 Créditos / $45 USD):** Producción intensiva de alto volumen.\n\n` +
+          `* **Pack Inicio (12 Fichas / $5 USD):** Pago único sin vencimiento, ideal para arrancar con logos y flyers.\n` +
+          `* **Pack Pro Boost (45 Fichas 4K / $15 USD):** Campañas completas y producto personalizado (el más elegido).\n` +
+          `* **Pack Master (100 Fichas 8K / $30 USD):** Producción multimarca de alto volumen sin vencimiento.\n\n` +
           `🏛️ **Coordenadas de Pago Oficiales:**\n` +
-          `• **Pago Móvil (Bolívares a Tasa Oficial BCV):** BDV (0102) / BDT (0175) / BVC (0104) | C.I. V-24.829.302 | Teléfono: **0412-9486239**\n` +
-          `• **Binance Pay (USDT):** heczaroficial@gmail.com\n\n` +
-          `Al realizar tu pago, puedes enviar la comprobación directamente al WhatsApp oficial **(+58 412-9486239)** para que tus créditos se activen en minutos.`
+          `• **Pago Móvil (Bolívares):** BDV (0102) / BDT (0175) / BVC (0104) | C.I. V-24.829.302 | Teléfono: **0422-0596313**\n` +
+          `• **Binance Pay (USDT · Monto Libre):** ID **407858283** · Email **heczaroficial@gmail.com**\n\n` +
+          `Al realizar tu pago, puedes enviar la comprobación directamente al WhatsApp oficial **(+58 422-0596313)** para que tus fichas se activen en minutos.`
         ),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         quickReplies: [
@@ -3695,7 +3695,7 @@ export default function FuturaGeminiStudio({
           nextStyle = 'Elegante / Lujo';
         } else if (lowerMsg.includes('modern') || lowerMsg.includes('minimal') || lowerMsg.includes('blanco y negro')) {
           nextStyle = 'Minimalista';
-        } else if (parsedReply?.typographyStyle) {
+        } else if (parsedReply?.typographyStyle && (userMsgColors.length > 0 || /estilo|elegante|corporativ|audaz|modern|minimal|lujo/i.test(lowerMsg))) {
           nextStyle = parsedReply.typographyStyle.trim();
         }
 
@@ -4972,7 +4972,7 @@ export default function FuturaGeminiStudio({
                                       <span className="text-[9px] font-mono bg-amber-500/25 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/40">MARCA DE AGUA</span>
                                     </p>
                                     <p className="text-[10px] text-slate-300">
-                                      Activa tu membresía oficial ($10, $22 o $45) para descargar tus logotipos en vectores .SVG y PNG transparente sin marcas de agua.
+                                      Adquiere un Pack sin vencimiento ($5, $15 o $30) para descargar tus logotipos en vectores .SVG y PNG transparente sin marcas de agua.
                                     </p>
                                   </div>
                                 </div>
@@ -4981,7 +4981,7 @@ export default function FuturaGeminiStudio({
                                   className="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-brand-primary hover:from-amber-400 hover:to-brand-primary text-black font-bold text-xs rounded-xl transition-all shadow-lg shadow-amber-500/20 flex items-center gap-1.5 cursor-pointer active:scale-95"
                                 >
                                   <Crown className="w-3.5 h-3.5" />
-                                  <span>Activar Membresía Oficial</span>
+                                  <span>Ver Packs Sin Vencimiento</span>
                                 </button>
                               </div>
                             )}
@@ -5113,7 +5113,7 @@ export default function FuturaGeminiStudio({
                                       <span className="text-[9px] font-mono bg-amber-500/25 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/40">MARCA DE AGUA</span>
                                     </p>
                                     <p className="text-[10px] text-slate-300">
-                                      Descarga tu muestra de prueba o activa tu membresía ($10, $22 o $45) para obtener este flyer sin marcas de agua en máxima resolución 4K.
+                                      Descarga tu muestra de prueba o adquiere un Pack sin vencimiento ($5, $15 o $30) para obtener este flyer sin marcas de agua en máxima resolución 4K.
                                     </p>
                                   </div>
                                 </div>
@@ -5122,7 +5122,7 @@ export default function FuturaGeminiStudio({
                                   className="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-brand-primary hover:from-amber-400 hover:to-brand-primary text-black font-bold text-xs rounded-xl transition-all shadow-lg shadow-amber-500/20 flex items-center gap-1.5 cursor-pointer active:scale-95"
                                 >
                                   <Crown className="w-3.5 h-3.5" />
-                                  <span>Activar Membresía Oficial</span>
+                                  <span>Ver Packs Sin Vencimiento</span>
                                 </button>
                               </div>
                             )}
@@ -5336,7 +5336,7 @@ export default function FuturaGeminiStudio({
                                       <span className="text-[9px] font-mono bg-amber-500/25 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/40">MARCA DE AGUA</span>
                                     </p>
                                     <p className="text-[10px] text-slate-300">
-                                      Activa tu membresía ($10, $22 o $45) para descargar tus renders comerciales 3D sin marcas de agua en ultra alta definición.
+                                      Adquiere un Pack sin vencimiento ($5, $15 o $30) para descargar tus renders comerciales 3D sin marcas de agua en ultra alta definición.
                                     </p>
                                   </div>
                                 </div>
@@ -5345,7 +5345,7 @@ export default function FuturaGeminiStudio({
                                   className="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-brand-primary hover:from-amber-400 hover:to-brand-primary text-black font-bold text-xs rounded-xl transition-all shadow-lg shadow-amber-500/20 flex items-center gap-1.5 cursor-pointer active:scale-95"
                                 >
                                   <Crown className="w-3.5 h-3.5" />
-                                  <span>Activar Membresía Oficial</span>
+                                  <span>Ver Packs Sin Vencimiento</span>
                                 </button>
                               </div>
                             )}

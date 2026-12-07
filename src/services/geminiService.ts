@@ -844,13 +844,13 @@ async function executeWithFallback<T>(
               dailyLimit: quotaData.dailyLimit,
               monthlyLimit: quotaData.monthlyLimit,
               quickReplies: [
-                { label: '🚀 Ver planes', text: 'Quiero ver los planes de membresía disponibles' },
+                { label: '🚀 Ver Packs', text: 'Quiero ver los packs de fichas sin vencimiento disponibles' },
                 { label: '⏰ Volver mañana', text: 'Entendido, vuelvo mañana' }
               ]
             }) as any;
           }
         } catch {}
-        return JSON.stringify({ replyText: 'Has alcanzado tu límite de consultas. Activa una membresía para continuar.', quotaExhausted: true }) as any;
+        return JSON.stringify({ replyText: 'Has alcanzado tu límite de consultas. Adquiere un Pack de Fichas sin vencimiento para continuar.', quotaExhausted: true }) as any;
       }
 
       if (!res.ok) {
@@ -2551,7 +2551,7 @@ export async function chatWithAdvisor(
           * Al tener todo listo, confirma el ADN e invita a pasar al Estudio Creativo (Paso 2) para materializar las 4 propuestas oficiales de logotipo.
 
         ⚡ REGLAS MANDATORIAS DE COMUNICACIÓN:
-        1. CUOTA DE CONSULTAS: Las consultas de asesoría tienen un límite según el plan del usuario (Free: 20/mes, Pilot: 200/mes, Pro: 700/mes, Agency: 2500/mes). NO afirmes que son ilimitadas ni gratuitas.
+        1. CUOTA Y PACKS: La asesoría sigue las cuotas vigentes del usuario y la producción funciona con Packs de Fichas de pago único sin vencimiento (Inicio $5 / 12 fichas, Pro Boost $15 / 45 fichas, Master $30 / 100 fichas).
         2. RESPUESTAS PRECISAS (MÁXIMO 80-100 PALABRAS): Máximo 2 o 3 párrafos cortos o viñetas limpias con alto valor para su nicho.
         3. INDAGACIÓN PASO A PASO: Conversa de forma progresiva (Nombre comercial -> Colores & Estilo -> Propuesta & Público -> Pase a Producción).
         4. UNA SOLA PREGUNTA CORTA: Concluye siempre con una única pregunta corta y enfocada para seguir conversando.

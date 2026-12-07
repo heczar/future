@@ -345,13 +345,13 @@ export const DOWNLOADABLE_INFO_DOCS: DownloadableInfoDocument[] = [
   },
   {
     id: 'catalogo-paquetes',
-    title: 'Catálogo Comercial de Paquetes, Membresías & Tokens FUTURA',
-    subtitle: 'Planes Pilot, Pro y Agency, asesorías SPE y saldo de tokens visuales sin vencimiento.',
+    title: 'Catálogo Comercial de Paquetes & Fichas FUTURA',
+    subtitle: 'Packs de pago único sin vencimiento (Inicio $5, Pro Boost $15 y Master $30) y asesoría SPE.',
     category: 'Corporativo & Legal',
     url: '/downloads/Catalogo_Comercial_Paquetes_FUTURA.pdf',
     fileName: 'Catalogo_Comercial_Paquetes_FUTURA.pdf',
     badge: 'Catálogo PDF',
-    keywords: 'catalogo paquetes precios membresias tokens pilot pro agency',
+    keywords: 'catalogo paquetes precios fichas packs sin vencimiento',
   },
   {
     id: 'terminos-legales',

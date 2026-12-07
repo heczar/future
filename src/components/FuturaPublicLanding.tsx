@@ -578,141 +578,141 @@ export default function FuturaPublicLanding({ onOpenAuth }: FuturaPublicLandingP
 
       </section>
 
-      {/* ── SECCIÓN 4: PLANES Y MEMBRESÍAS DE ACCESO ANTICIPADO ── */}
+      {/* ── SECCIÓN 4: PACKS DE FICHAS VISUALES SIN VENCIMIENTO ── */}
       <section id="planes" className="relative z-10 py-16 px-4 sm:px-8 max-w-7xl mx-auto text-center">
         <div className="space-y-3 mb-12">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-primary/10 border border-brand-primary/20 text-brand-primary text-xs font-mono font-bold uppercase">
             <Coins className="w-3.5 h-3.5" />
-            Tarifas Claras & Métodos Nacionales e Internacionales
+            Pago Único • Cero Mensualidades • Fichas Acumulables
           </div>
           <h2 className="text-3xl sm:text-5xl font-display font-black text-white tracking-tight uppercase">
-            Membresías de Acceso Anticipado
+            Packs de Fichas Sin Vencimiento
           </h2>
           <p className="text-slate-400 text-sm sm:text-base max-w-2xl mx-auto">
-            Elige el plan que mejor se adapta al ritmo de tu negocio. Todos los planes incluyen asesoría ilimitada y soporte directo por WhatsApp.
+            Compra tus fichas visuales una sola vez y úsalas a tu ritmo. Sin renovaciones automáticas ni vencimiento mensual.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto text-left">
           
-          {/* Plan 1: PILOT */}
+          {/* Pack 1: INICIO ($5) */}
           <div className="bg-[#0A0D15] border border-white/10 rounded-3xl p-6 flex flex-col justify-between space-y-6 hover:border-brand-primary/40 transition-all">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-mono font-black uppercase text-brand-primary bg-brand-primary/10 border border-brand-primary/20 px-2 py-1 rounded">
-                  SUITE WEB INICIAL
+                  PAGO ÚNICO • SIN VTO.
                 </span>
                 <Zap className="w-5 h-5 text-brand-primary" />
               </div>
               <div>
-                <h3 className="text-xl font-display font-bold text-white uppercase">PLAN PILOT</h3>
-                <p className="text-xs text-slate-400 mt-1">Para negocios que desean control total en la web.</p>
+                <h3 className="text-xl font-display font-bold text-white uppercase">PACK INICIO</h3>
+                <p className="text-xs text-slate-400 mt-1">Ideal para arrancar tu marca y piezas iniciales.</p>
               </div>
               <div className="pt-2">
-                <span className="text-3xl font-black text-white font-mono">10</span>
-                <span className="text-xs text-slate-400 font-mono"> USD / mes</span>
+                <span className="text-3xl font-black text-white font-mono">5</span>
+                <span className="text-xs text-slate-400 font-mono"> USD · Pago Único</span>
               </div>
               <ul className="space-y-2.5 text-xs text-slate-300 pt-2 border-t border-white/5 font-mono">
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-brand-primary shrink-0" />
-                  <span><strong>25 Renders</strong> en Web y WhatsApp</span>
+                  <span><strong>12 Fichas Visuales</strong> sin vencimiento</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-brand-primary shrink-0" />
-                  <span>Suite Creativa Web completa</span>
+                  <span>Sin renovaciones automáticas sorpresa</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-brand-primary shrink-0" />
-                  <span>Gestor de Proyectos y Marcas</span>
+                  <span>Copys de venta y consultas guiadas</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-brand-primary shrink-0" />
-                  <span>Acceso a paquetes de recarga</span>
+                  <span>Pago Móvil (Bs) o Binance Pay</span>
                 </li>
               </ul>
             </div>
 
             <a
-              href={`https://wa.me/584220596313?text=${encodeURIComponent('Hola FUTURA 👋 Deseo adquirir el PLAN PILOT ($10 USD/mes). Vengo a consignar mi pago por Pago Móvil o Binance Pay.')}`}
+              href={`https://wa.me/584220596313?text=${encodeURIComponent('Hola FUTURA 👋 Deseo adquirir el PACK INICIO ($5 USD · 12 Fichas sin vencimiento).')}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full py-3 text-center bg-brand-primary/15 hover:bg-brand-primary text-white font-black text-xs uppercase tracking-wider rounded-xl border border-brand-primary/30 transition-all cursor-pointer block"
             >
-              Comprar Plan Pilot ($10 USD)
+              Comprar 12 Fichas ($5 USD)
             </a>
           </div>
 
-          {/* Plan 3: PRO (Destacado) */}
+          {/* Pack 2: PRO BOOST ($15 Destacado) */}
           <div className="bg-gradient-to-b from-brand-primary/20 via-[#0E121E] to-[#0A0D15] border-2 border-brand-primary rounded-3xl p-6 flex flex-col justify-between space-y-6 relative shadow-[0_0_40px_rgba(139,92,246,0.25)]">
             <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-brand-primary to-purple-500 text-white font-black text-[9px] uppercase tracking-widest px-3 py-1 rounded-full shadow-lg">
-              MÁS POPULAR
+              MÁS ELEGIDO
             </div>
             <div className="space-y-4 pt-1">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-mono font-black uppercase text-white bg-white/10 px-2 py-1 rounded">
-                  ESTUDIO PROFESIONAL
+                  PACK CRECIMIENTO 4K
                 </span>
                 <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
               </div>
               <div>
-                <h3 className="text-xl font-display font-bold text-white uppercase">PLAN PRO</h3>
-                <p className="text-xs text-slate-300 mt-1">El estándar de agencias y negocios consolidados.</p>
+                <h3 className="text-xl font-display font-bold text-white uppercase">FUTURA PRO BOOST</h3>
+                <p className="text-xs text-slate-300 mt-1">Campañas completas y producción continua sin caducidad.</p>
               </div>
               <div className="pt-2">
-                <span className="text-3xl font-black text-white font-mono">22</span>
-                <span className="text-xs text-slate-400 font-mono"> USD / mes</span>
+                <span className="text-3xl font-black text-white font-mono">15</span>
+                <span className="text-xs text-slate-400 font-mono"> USD · Pago Único</span>
               </div>
               <ul className="space-y-2.5 text-xs text-slate-200 pt-2 border-t border-white/10 font-mono">
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span><strong>70 Renders</strong> Comerciales 8K</span>
+                  <span><strong>45 Fichas Visuales</strong> 4K Ultra</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span><strong>Producto Personalizado</strong> y Packaging</span>
+                  <span><strong>Producto Personalizado</strong> y Flyers 4:5</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Generador de Logotipos de Élite</span>
+                  <span>Saldo acumulable de forma vitalicia</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Soporte Prioritario VIP</span>
+                  <span>Soporte directo por WhatsApp</span>
                 </li>
               </ul>
             </div>
 
             <a
-              href={`https://wa.me/584220596313?text=${encodeURIComponent('Hola FUTURA 👋 Deseo adquirir el PLAN PRO ($22 USD/mes). Vengo a consignar mi pago por Pago Móvil o Binance Pay.')}`}
+              href={`https://wa.me/584220596313?text=${encodeURIComponent('Hola FUTURA 👋 Deseo adquirir el PACK PRO BOOST ($15 USD · 45 Fichas sin vencimiento).')}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full py-3 text-center bg-brand-primary hover:bg-white hover:text-black text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all cursor-pointer block"
             >
-              Comprar Plan Pro ($22 USD)
+              Comprar 45 Fichas ($15 USD)
             </a>
           </div>
 
-          {/* Plan 4: AGENCY */}
+          {/* Pack 3: MASTER 8K ($30) */}
           <div className="bg-[#0A0D15] border border-white/10 rounded-3xl p-6 flex flex-col justify-between space-y-6 hover:border-purple-500/40 transition-all">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-mono font-black uppercase text-purple-400 bg-purple-500/10 border border-purple-500/20 px-2 py-1 rounded">
-                  CORPORATIVO
+                  PACK ESTUDIO 8K
                 </span>
                 <Award className="w-5 h-5 text-purple-400" />
               </div>
               <div>
-                <h3 className="text-xl font-display font-bold text-white uppercase">PLAN AGENCY</h3>
-                <p className="text-xs text-slate-400 mt-1">Máxima potencia para agencias de publicidad.</p>
+                <h3 className="text-xl font-display font-bold text-white uppercase">FUTURA MASTER</h3>
+                <p className="text-xs text-slate-400 mt-1">Máximo rendimiento multimarca sin límites de tiempo.</p>
               </div>
               <div className="pt-2">
-                <span className="text-3xl font-black text-white font-mono">45</span>
-                <span className="text-xs text-slate-400 font-mono"> USD / mes</span>
+                <span className="text-3xl font-black text-white font-mono">30</span>
+                <span className="text-xs text-slate-400 font-mono"> USD · Pago Único</span>
               </div>
               <ul className="space-y-2.5 text-xs text-slate-300 pt-2 border-t border-white/5 font-mono">
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-purple-400 shrink-0" />
-                  <span><strong>150 Renders</strong> Mensuales</span>
+                  <span><strong>100 Fichas Visuales</strong> 8K Master</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-purple-400 shrink-0" />
@@ -724,18 +724,18 @@ export default function FuturaPublicLanding({ onOpenAuth }: FuturaPublicLandingP
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-purple-400 shrink-0" />
-                  <span>Atención telefónica ejecutiva</span>
+                  <span>Descargas sin marcas de agua</span>
                 </li>
               </ul>
             </div>
 
             <a
-              href={`https://wa.me/584220596313?text=${encodeURIComponent('Hola FUTURA 👋 Deseo adquirir el PLAN AGENCY ($45 USD/mes). Vengo a consignar mi pago por Pago Móvil o Binance Pay.')}`}
+              href={`https://wa.me/584220596313?text=${encodeURIComponent('Hola FUTURA 👋 Deseo adquirir el PACK MASTER ($30 USD · 100 Fichas sin vencimiento).')}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full py-3 text-center bg-purple-500/15 hover:bg-purple-500 text-purple-300 hover:text-white font-black text-xs uppercase tracking-wider rounded-xl border border-purple-500/30 transition-all cursor-pointer block"
             >
-              Comprar Plan Agency ($45 USD)
+              Comprar 100 Fichas ($30 USD)
             </a>
           </div>
 

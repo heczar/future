@@ -163,7 +163,7 @@ export default function LegalDocumentsModal({ isOpen, onClose, initialTab = 'ter
                       <strong>Reposición por Falla Técnica:</strong> En caso de interrupción del servidor, fallas comprobables de API o error de render atribuible a la infraestructura de FUTURA, el soporte técnico repondrá los tokens correspondientes sin costo adicional.
                     </li>
                     <li>
-                      <strong>Vigencia de Membresías:</strong> Las membresías mensuales (PILOT, PRO, AGENCY) se renuevan por ciclos de 30 días calendario y otorgan la cuota asignada para el período correspondiente.
+                      <strong>Packs de Fichas Sin Vencimiento:</strong> Los Packs de Fichas Visuales (Pack Inicio $5, Pro Boost $15 y Master $30) son de pago único, no tienen mensualidades ni renovaciones automáticas y su saldo no caduca.
                     </li>
                   </ul>
                 </section>

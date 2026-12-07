@@ -53,3 +53,15 @@ Este documento establece las directrices maestras de diseño, composición y tip
 
 - **Generación con IA Realista**: Los fondos de carruseles de marca deben contar con fotografía cinematográfica generada por IA (vía Ideogram v2 o Together AI) que represente la atmósfera de lujo, textura o lifestyle del nicho del cliente.
 - **Viñeta de Gradiente Editorial**: Todo fondo fotográfico debe contar con una capa de gradiente o viñeta oscura translúcida (opacidad calibrada entre 0.60 y 0.85) que garantice una legibilidad del 100% en todos los textos sin apagar la imagen de fondo.
+
+---
+
+## 7. Sistema Anti-Monotonía: 5 Arquetipos Compositivos Obligatorios
+
+Queda **prohibido** entregar campañas o series de flyers donde todas las piezas usen la misma plantilla (misma alineación, mismas pastillas, misma caja de 3 viñetas). Al crear una campaña multi-pieza para cualquier cliente, se deben rotar distintos arquetipos de dirección de arte según el mensaje:
+
+1. **Keynote Hero Centrado (Marca / Lanzamiento):** Logo y titular monumental centrados arriba, contraste tipográfico limpio (Light + Serif/Bold), aire amplio alrededor del objeto central y cierre minimalista sin cajas ni viñetas.
+2. **Split Editorial Claro / Oscuro con Sello de Precio (Retail / Promociones):** Contraste cromático marcado (ej. mitad superior en bloque crema/claro `#F6F1E7` con tinta oscura y mitad inferior fotográfica), precio en sello circular/editorial inclinado y lista numerada abierta (`01 / 02 / 03`).
+3. **Asimétrico Suizo de 2 Columnas (Identidad / Paquetes Premium):** Banda lateral vertical con color de marca (`~36%` del ancho) portando precio gigante, entregables y pago, frente a visual fotográfico a la derecha con titular alineado a la derecha.
+4. **Grid Ejecutivo B2B de 3 Columnas (Servicios / Empresas):** Barra vertical de acento en cabecera alineada a la izquierda + 3 columnas horizontales separadas por filetes finos al pie (sin tarjetas pesadas ni cápsulas).
+5. **Póster Tipográfico + Tabla Comparativa (Planes / Membresías):** Tipografía de agua gigante en el plano trasero, titular alineado a la derecha y tabla escalonada comparativa resaltando el plan recomendado.
