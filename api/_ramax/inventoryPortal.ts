@@ -46,6 +46,64 @@ export interface RamaxClientAccessKey {
   usesCount: number;
 }
 
+export type RamaxQuoteStatus = "PENDIENTE" | "AUTORIZADO" | "RECHAZADO";
+
+export interface RamaxQuoteItem {
+  sku: string;
+  brand: string;
+  category: string;
+  model: string;
+  specs: string;
+  qty: number;
+  unitSalePriceUsd: number;
+  unitIvaUsd: number;
+  unitTotalUsd: number;
+  lineSubtotalUsd: number;
+  lineIvaUsd: number;
+  lineTotalUsd: number;
+  unitWholesalePriceUsd?: number | null;
+  lineWholesaleTotalUsd?: number | null;
+  lineProfitUsd?: number | null;
+  stockQtyAtRequest?: number;
+}
+
+export interface RamaxQuoteCustomer {
+  fullName: string;
+  rifOrCedula: string;
+  company: string;
+  phone: string;
+  email: string;
+  fiscalAddress: string;
+  notes?: string;
+}
+
+export interface RamaxQuoteRequest {
+  id: string;
+  quoteNumber: string;
+  status: RamaxQuoteStatus;
+  createdAt: string;
+  updatedAt: string;
+  authorizedAt?: string | null;
+  authorizedBy?: string | null;
+  rejectedAt?: string | null;
+  rejectedBy?: string | null;
+  clientKeyId: string;
+  clientKeyLabel: string;
+  customer: RamaxQuoteCustomer;
+  items: RamaxQuoteItem[];
+  applyIva: boolean;
+  ivaPercent: number;
+  subtotalUsd: number;
+  ivaAmountUsd: number;
+  totalUsd: number;
+  validityDays: number;
+  paymentTerms: string;
+  deliveryTerms: string;
+  companyRif: string;
+  adminNotes?: string;
+  source: "client_portal" | "admin_direct";
+}
+
 interface RamaxPortalStore {
   weekLabel: string;
   updatedAt: string;
@@ -55,6 +113,7 @@ interface RamaxPortalStore {
   clientKeys: RamaxClientAccessKey[];
   revokedKeyIds: string[];
   adminEmails: string[];
+  quotes: RamaxQuoteRequest[];
 }
 
 const OWNER_EMAIL = "heczaroficial@gmail.com";
@@ -130,6 +189,7 @@ function createDefaultStore(): RamaxPortalStore {
     clientKeys: [],
     revokedKeyIds: [],
     adminEmails: [...DEFAULT_RAMAX_ADMIN_EMAILS],
+    quotes: [],
   };
 }
 
@@ -237,6 +297,9 @@ function sanitizeStore(raw: Partial<RamaxPortalStore> | null | undefined): Ramax
   const revokedKeyIds = Array.isArray(raw.revokedKeyIds)
     ? raw.revokedKeyIds.map((id) => String(id || "")).filter(Boolean)
     : [];
+  const quotes = Array.isArray(raw.quotes)
+    ? raw.quotes.filter((q) => Boolean(q && q.id && q.quoteNumber && Array.isArray(q.items)))
+    : [];
 
   return {
     weekLabel: String(raw.weekLabel || base.weekLabel),
@@ -250,6 +313,7 @@ function sanitizeStore(raw: Partial<RamaxPortalStore> | null | undefined): Ramax
     clientKeys,
     revokedKeyIds,
     adminEmails,
+    quotes,
   };
 }
 
@@ -613,6 +677,98 @@ export async function handleRamaxStatus(_req: Request, res: Response) {
   });
 }
 
+interface ResolvedClientAccess {
+  ok: true;
+  keyId: string;
+  encrypted: boolean;
+  clientLabel: string;
+  company: string;
+  keyCodePreview: string;
+  allowSalePrice: boolean;
+  showExactQty: boolean;
+  storedIndex: number;
+}
+
+function resolveClientAccess(
+  rawKeyInput: string,
+  store: RamaxPortalStore
+): ResolvedClientAccess | { ok: false; statusCode: number; error: string } {
+  const trimmed = rawKeyInput.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: "Ingresa tu código encriptado de cliente asignado por un administrador.",
+    };
+  }
+
+  const decrypted = decryptClientAccessCode(trimmed);
+  if (decrypted) {
+    if (decrypted.exp && decrypted.exp < Date.now()) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: "Este código encriptado ha vencido. Solicita uno nuevo.",
+      };
+    }
+    const storedIdx = store.clientKeys.findIndex((k) => k.id === decrypted.id);
+    if (store.revokedKeyIds.includes(decrypted.id) || (storedIdx !== -1 && !store.clientKeys[storedIdx].active)) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: "Este código fue desactivado por la administración.",
+      };
+    }
+    return {
+      ok: true,
+      keyId: decrypted.id,
+      encrypted: true,
+      clientLabel: decrypted.c,
+      company: decrypted.co || "",
+      keyCodePreview: `${trimmed.slice(0, 14)}…`,
+      allowSalePrice: decrypted.p === 1,
+      showExactQty: decrypted.q === 1,
+      storedIndex: storedIdx,
+    };
+  }
+
+  const accessKeyUpper = trimmed.toUpperCase();
+  const keyIndex = store.clientKeys.findIndex((k) => k.code.toUpperCase() === accessKeyUpper);
+  if (keyIndex === -1) {
+    return {
+      ok: false,
+      statusCode: 403,
+      error: "Código de cliente inválido o no reconocido.",
+    };
+  }
+  const keyRecord = store.clientKeys[keyIndex];
+  if (!keyRecord.active || store.revokedKeyIds.includes(keyRecord.id)) {
+    return {
+      ok: false,
+      statusCode: 403,
+      error: "Esta clave ha sido desactivada por la administración.",
+    };
+  }
+  if (keyRecord.expiresAt && new Date(keyRecord.expiresAt).getTime() < Date.now()) {
+    return {
+      ok: false,
+      statusCode: 403,
+      error: "Esta clave ha vencido. Solicita una actualización.",
+    };
+  }
+  return {
+    ok: true,
+    keyId: keyRecord.id,
+    encrypted: keyRecord.encrypted,
+    clientLabel: keyRecord.clientName,
+    company: keyRecord.company || "",
+    keyCodePreview: keyRecord.code,
+    allowSalePrice: Boolean(keyRecord.allowSalePrice),
+    showExactQty: keyRecord.showExactQty,
+    storedIndex: keyIndex,
+  };
+}
+
 export async function handleRamaxClientAccess(req: Request, res: Response) {
   const turnstileCheck = await verifyTurnstileToken(req.body?.turnstileToken, extractClientIp(req));
   if (!turnstileCheck.ok) {
@@ -624,79 +780,33 @@ export async function handleRamaxClientAccess(req: Request, res: Response) {
   }
 
   const rawKeyInput = String(req.body?.accessKey || "").trim();
-  if (!rawKeyInput) {
-    return res.status(400).json({ ok: false, error: "Ingresa tu código encriptado de cliente asignado por un administrador." });
-  }
-
   const { store } = await loadStore();
-  const decrypted = decryptClientAccessCode(rawKeyInput);
-
-  if (decrypted) {
-    if (decrypted.exp && decrypted.exp < Date.now()) {
-      return res.status(403).json({ ok: false, error: "Este código encriptado ha vencido. Solicita uno nuevo." });
-    }
-    const storedIdx = store.clientKeys.findIndex((k) => k.id === decrypted.id);
-    if (store.revokedKeyIds.includes(decrypted.id) || (storedIdx !== -1 && !store.clientKeys[storedIdx].active)) {
-      return res.status(403).json({ ok: false, error: "Este código fue desactivado por la administración." });
-    }
-    if (storedIdx !== -1) {
-      store.clientKeys[storedIdx] = {
-        ...store.clientKeys[storedIdx],
-        lastUsedAt: new Date().toISOString(),
-        usesCount: (store.clientKeys[storedIdx].usesCount || 0) + 1,
-      };
-      await saveStore(store);
-    }
-
-    const allowSalePrice = decrypted.p === 1;
-    const showExactQty = decrypted.q === 1;
-    return res.status(200).json({
-      ok: true,
-      role: "client",
-      encrypted: true,
-      clientLabel: decrypted.c,
-      company: decrypted.co || "",
-      keyCode: `${rawKeyInput.slice(0, 14)}…`,
-      allowSalePrice,
-      weekLabel: store.weekLabel,
-      updatedAt: store.updatedAt,
-      items: store.items.map((item) => toClientSafeItem(item, showExactQty, allowSalePrice)),
-    });
+  const resolved = resolveClientAccess(rawKeyInput, store);
+  if ("statusCode" in resolved) {
+    return res.status(resolved.statusCode).json({ ok: false, error: resolved.error });
   }
 
-  const accessKeyUpper = rawKeyInput.toUpperCase();
-  const keyIndex = store.clientKeys.findIndex((k) => k.code.toUpperCase() === accessKeyUpper);
-  if (keyIndex === -1) {
-    return res.status(403).json({ ok: false, error: "Código de cliente inválido o no reconocido." });
+  if (resolved.storedIndex !== -1) {
+    store.clientKeys[resolved.storedIndex] = {
+      ...store.clientKeys[resolved.storedIndex],
+      lastUsedAt: new Date().toISOString(),
+      usesCount: (store.clientKeys[resolved.storedIndex].usesCount || 0) + 1,
+    };
+    await saveStore(store);
   }
-
-  const keyRecord = store.clientKeys[keyIndex];
-  if (!keyRecord.active || store.revokedKeyIds.includes(keyRecord.id)) {
-    return res.status(403).json({ ok: false, error: "Esta clave ha sido desactivada por la administración." });
-  }
-  if (keyRecord.expiresAt && new Date(keyRecord.expiresAt).getTime() < Date.now()) {
-    return res.status(403).json({ ok: false, error: "Esta clave ha vencido. Solicita una actualización." });
-  }
-
-  store.clientKeys[keyIndex] = {
-    ...keyRecord,
-    lastUsedAt: new Date().toISOString(),
-    usesCount: (keyRecord.usesCount || 0) + 1,
-  };
-  await saveStore(store);
 
   return res.status(200).json({
     ok: true,
     role: "client",
-    encrypted: keyRecord.encrypted,
-    clientLabel: keyRecord.clientName,
-    company: keyRecord.company || "",
-    keyCode: keyRecord.code,
-    allowSalePrice: Boolean(keyRecord.allowSalePrice),
+    encrypted: resolved.encrypted,
+    clientLabel: resolved.clientLabel,
+    company: resolved.company,
+    keyCode: resolved.keyCodePreview,
+    allowSalePrice: resolved.allowSalePrice,
     weekLabel: store.weekLabel,
     updatedAt: store.updatedAt,
     items: store.items.map((item) =>
-      toClientSafeItem(item, keyRecord.showExactQty, Boolean(keyRecord.allowSalePrice))
+      toClientSafeItem(item, resolved.showExactQty, resolved.allowSalePrice)
     ),
   });
 }
@@ -888,4 +998,432 @@ export async function handleRamaxAdminAdmins(req: Request, res: Response) {
   const nextStore = { ...ctx.store, adminEmails: nextAdmins };
   const storageMode = await saveStore(nextStore);
   return res.status(200).json({ ok: true, storageMode, adminEmails: nextAdmins });
+}
+
+function roundMoney(value: number): number {
+  return Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
+}
+
+function nextQuoteNumber(quotes: RamaxQuoteRequest[]): string {
+  const year = new Date().getFullYear();
+  let maxSeq = 0;
+  for (const q of quotes) {
+    const m = /^PRES-\d{4}-(\d+)$/.exec(String(q.quoteNumber || ""));
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `PRES-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+function recalculateQuoteItemsTax(
+  items: RamaxQuoteItem[],
+  applyIva: boolean,
+  ivaPercent: number
+): RamaxQuoteItem[] {
+  const safeIvaPct = applyIva ? Math.max(0, Math.min(30, ivaPercent)) : 0;
+  return items.map((item) => {
+    const qty = Math.max(1, Math.min(9999, Math.round(Number(item.qty) || 1)));
+    const unitSale = roundMoney(item.unitSalePriceUsd);
+    const unitIvaUsd = applyIva ? roundMoney((unitSale * safeIvaPct) / 100) : 0;
+    const unitTotalUsd = roundMoney(unitSale + unitIvaUsd);
+    const lineSubtotalUsd = roundMoney(unitSale * qty);
+    const lineIvaUsd = applyIva ? roundMoney((lineSubtotalUsd * safeIvaPct) / 100) : 0;
+    const lineTotalUsd = roundMoney(lineSubtotalUsd + lineIvaUsd);
+    const wholesaleUnit = item.unitWholesalePriceUsd ?? null;
+    const lineWholesaleTotalUsd = wholesaleUnit !== null ? roundMoney(wholesaleUnit * qty) : null;
+    const lineProfitUsd = lineWholesaleTotalUsd !== null ? roundMoney(lineSubtotalUsd - lineWholesaleTotalUsd) : null;
+    return {
+      ...item,
+      qty,
+      unitSalePriceUsd: unitSale,
+      unitIvaUsd,
+      unitTotalUsd,
+      lineSubtotalUsd,
+      lineIvaUsd,
+      lineTotalUsd,
+      lineWholesaleTotalUsd,
+      lineProfitUsd,
+    };
+  });
+}
+
+function computeQuoteTotals(
+  items: RamaxQuoteItem[],
+  applyIva: boolean,
+  ivaPercent: number
+): { subtotalUsd: number; ivaAmountUsd: number; totalUsd: number } {
+  const subtotalUsd = roundMoney(items.reduce((acc, item) => acc + (item.lineSubtotalUsd ?? roundMoney(item.unitSalePriceUsd * item.qty)), 0));
+  const safeIvaPct = applyIva ? Math.max(0, Math.min(30, ivaPercent)) : 0;
+  const ivaAmountUsd = applyIva ? roundMoney((subtotalUsd * safeIvaPct) / 100) : 0;
+  const totalUsd = roundMoney(subtotalUsd + ivaAmountUsd);
+  return { subtotalUsd, ivaAmountUsd, totalUsd };
+}
+
+function sanitizeCustomerPayload(raw: any): RamaxQuoteCustomer {
+  return {
+    fullName: String(raw?.fullName || "").trim().slice(0, 120),
+    rifOrCedula: String(raw?.rifOrCedula || "").trim().toUpperCase().slice(0, 32),
+    company: String(raw?.company || "").trim().slice(0, 120),
+    phone: String(raw?.phone || "").trim().slice(0, 40),
+    email: String(raw?.email || "").trim().toLowerCase().slice(0, 120),
+    fiscalAddress: String(raw?.fiscalAddress || "").trim().slice(0, 260),
+    notes: String(raw?.notes || "").trim().slice(0, 400),
+  };
+}
+
+function toClientSafeQuote(quote: RamaxQuoteRequest) {
+  return {
+    id: quote.id,
+    quoteNumber: quote.quoteNumber,
+    status: quote.status,
+    createdAt: quote.createdAt,
+    updatedAt: quote.updatedAt,
+    authorizedAt: quote.authorizedAt || null,
+    rejectedAt: quote.rejectedAt || null,
+    customer: quote.customer,
+    items: quote.items.map((item) => {
+      const unitIva = item.unitIvaUsd ?? (quote.applyIva ? roundMoney((item.unitSalePriceUsd * quote.ivaPercent) / 100) : 0);
+      const unitTotal = item.unitTotalUsd ?? roundMoney(item.unitSalePriceUsd + unitIva);
+      const lineSub = item.lineSubtotalUsd ?? roundMoney(item.unitSalePriceUsd * item.qty);
+      const lineIva = item.lineIvaUsd ?? (quote.applyIva ? roundMoney((lineSub * quote.ivaPercent) / 100) : 0);
+      const lineTot = roundMoney(lineSub + lineIva);
+      return {
+        sku: item.sku,
+        brand: item.brand,
+        category: item.category,
+        model: item.model,
+        specs: item.specs,
+        qty: item.qty,
+        unitSalePriceUsd: item.unitSalePriceUsd,
+        unitIvaUsd: unitIva,
+        unitTotalUsd: unitTotal,
+        lineSubtotalUsd: lineSub,
+        lineIvaUsd: lineIva,
+        lineTotalUsd: lineTot,
+      };
+    }),
+    applyIva: quote.applyIva,
+    ivaPercent: quote.ivaPercent,
+    subtotalUsd: quote.subtotalUsd,
+    ivaAmountUsd: quote.ivaAmountUsd,
+    totalUsd: quote.totalUsd,
+    validityDays: quote.validityDays,
+    paymentTerms: quote.paymentTerms,
+    deliveryTerms: quote.deliveryTerms,
+    companyRif: quote.companyRif,
+    adminNotes: quote.adminNotes || "",
+  };
+}
+
+function buildQuoteItemsFromCatalog(
+  rawLines: any[],
+  catalogItems: RamaxInventoryItem[],
+  allowAdminOverrides: boolean,
+  applyIva: boolean,
+  ivaPercent: number
+): RamaxQuoteItem[] {
+  const bySku = new Map(catalogItems.map((it) => [it.sku.toUpperCase(), it]));
+  const built: RamaxQuoteItem[] = [];
+  const safeIvaPct = applyIva ? Math.max(0, Math.min(30, ivaPercent)) : 0;
+
+  for (const line of rawLines) {
+    const sku = String(line?.sku || "").trim().toUpperCase();
+    if (!sku) continue;
+    const qty = Math.max(1, Math.min(9999, Math.round(Number(line?.qty) || 1)));
+    const catalog = bySku.get(sku);
+    if (!catalog) continue;
+
+    const unitSale =
+      allowAdminOverrides && Number.isFinite(Number(line?.unitSalePriceUsd)) && Number(line.unitSalePriceUsd) >= 0
+        ? roundMoney(Number(line.unitSalePriceUsd))
+        : roundMoney(catalog.salePriceUsd ?? 0);
+
+    const unitIvaUsd = applyIva ? roundMoney((unitSale * safeIvaPct) / 100) : 0;
+    const unitTotalUsd = roundMoney(unitSale + unitIvaUsd);
+    const lineSubtotalUsd = roundMoney(unitSale * qty);
+    const lineIvaUsd = applyIva ? roundMoney((lineSubtotalUsd * safeIvaPct) / 100) : 0;
+    const lineTotalUsd = roundMoney(lineSubtotalUsd + lineIvaUsd);
+    const wholesaleUnit = catalog.wholesalePriceUsd;
+    const lineWholesale = wholesaleUnit !== null ? roundMoney(wholesaleUnit * qty) : null;
+    const lineProfit = lineWholesale !== null ? roundMoney(lineSubtotalUsd - lineWholesale) : null;
+
+    built.push({
+      sku: catalog.sku,
+      brand: catalog.brand,
+      category: catalog.category,
+      model: catalog.model,
+      specs: catalog.specs,
+      qty,
+      unitSalePriceUsd: unitSale,
+      unitIvaUsd,
+      unitTotalUsd,
+      lineSubtotalUsd,
+      lineIvaUsd,
+      lineTotalUsd,
+      unitWholesalePriceUsd: wholesaleUnit,
+      lineWholesaleTotalUsd: lineWholesale,
+      lineProfitUsd: lineProfit,
+      stockQtyAtRequest: catalog.stockQty,
+    });
+  }
+  return built;
+}
+
+const DEFAULT_PAYMENT_TERMS =
+  "Transferencia Bancaria Nacional / Pago Móvil (Tasa BCV) / Divisas Efectivo / Zelle (Previo Acuerdo).";
+const DEFAULT_DELIVERY_TERMS =
+  "Entrega inmediata sujeto a verificación de stock al confirmar pago · Despachos en Puerto La Cruz y envíos asegurados a todo el país.";
+
+export async function handleRamaxClientQuoteRequest(req: Request, res: Response) {
+  const rawKeyInput = String(req.body?.accessKey || "").trim();
+  const { store } = await loadStore();
+  const resolved = resolveClientAccess(rawKeyInput, store);
+  if ("statusCode" in resolved) {
+    return res.status(resolved.statusCode).json({ ok: false, error: resolved.error });
+  }
+
+  const customer = sanitizeCustomerPayload(req.body?.customer);
+  if (customer.fullName.length < 2) {
+    return res.status(400).json({ ok: false, error: "Indica el nombre o razón social para emitir el presupuesto." });
+  }
+  if (customer.rifOrCedula.length < 4) {
+    return res.status(400).json({ ok: false, error: "Indica el RIF o Cédula de Identidad fiscal del solicitante." });
+  }
+  if (customer.phone.length < 6) {
+    return res.status(400).json({ ok: false, error: "Indica un número de teléfono / WhatsApp de contacto." });
+  }
+  if (customer.fiscalAddress.length < 5) {
+    return res.status(400).json({ ok: false, error: "Indica la dirección fiscal para el presupuesto legal." });
+  }
+
+  const applyIva = req.body?.applyIva !== false;
+  const ivaPercent = 16;
+  const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+  const items = buildQuoteItemsFromCatalog(rawItems, store.items, false, applyIva, ivaPercent);
+  if (items.length === 0) {
+    return res.status(400).json({ ok: false, error: "Tu carrito de presupuesto está vacío o contiene SKUs inválidos." });
+  }
+
+  const { subtotalUsd, ivaAmountUsd, totalUsd } = computeQuoteTotals(items, applyIva, ivaPercent);
+  const now = new Date().toISOString();
+
+  const quote: RamaxQuoteRequest = {
+    id: `q_${crypto.randomBytes(6).toString("hex")}`,
+    quoteNumber: nextQuoteNumber(store.quotes),
+    status: "PENDIENTE",
+    createdAt: now,
+    updatedAt: now,
+    authorizedAt: null,
+    authorizedBy: null,
+    rejectedAt: null,
+    rejectedBy: null,
+    clientKeyId: resolved.keyId,
+    clientKeyLabel: resolved.clientLabel,
+    customer,
+    items,
+    applyIva,
+    ivaPercent,
+    subtotalUsd,
+    ivaAmountUsd,
+    totalUsd,
+    validityDays: 7,
+    paymentTerms: DEFAULT_PAYMENT_TERMS,
+    deliveryTerms: DEFAULT_DELIVERY_TERMS,
+    companyRif: "",
+    adminNotes: "",
+    source: "client_portal",
+  };
+
+  const nextStore: RamaxPortalStore = {
+    ...store,
+    quotes: [quote, ...store.quotes].slice(0, 250),
+  };
+  const storageMode = await saveStore(nextStore);
+
+  return res.status(200).json({
+    ok: true,
+    storageMode,
+    quote: toClientSafeQuote(quote),
+  });
+}
+
+export async function handleRamaxClientQuoteList(req: Request, res: Response) {
+  const rawKeyInput = String(req.body?.accessKey || "").trim();
+  const { store } = await loadStore();
+  const resolved = resolveClientAccess(rawKeyInput, store);
+  if ("statusCode" in resolved) {
+    return res.status(resolved.statusCode).json({ ok: false, error: resolved.error });
+  }
+
+  const clientQuotes = store.quotes
+    .filter((q) => q.clientKeyId === resolved.keyId)
+    .map((q) => toClientSafeQuote(q));
+
+  return res.status(200).json({
+    ok: true,
+    quotes: clientQuotes,
+  });
+}
+
+export async function handleRamaxAdminQuotes(req: Request, res: Response) {
+  const ctx = await authenticateAdminRequest(req, res, false);
+  if (!ctx) return;
+
+  const action = String(req.body?.action || "list");
+
+  if (action === "list") {
+    return res.status(200).json({
+      ok: true,
+      storageMode: ctx.storageMode,
+      hasFirebaseAdmin: hasFirebaseAdminEnv(),
+      quotes: ctx.store.quotes,
+    });
+  }
+
+  const now = new Date().toISOString();
+
+  if (action === "create_direct") {
+    const customer = sanitizeCustomerPayload(req.body?.customer);
+    if (customer.fullName.length < 2) {
+      return res.status(400).json({ ok: false, error: "Indica el nombre o razón social del cliente." });
+    }
+    const applyIva = req.body?.applyIva !== false;
+    const ivaPercent = Number.isFinite(Number(req.body?.ivaPercent)) ? Number(req.body.ivaPercent) : 16;
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const items = buildQuoteItemsFromCatalog(rawItems, ctx.store.items, true, applyIva, ivaPercent);
+    if (items.length === 0) {
+      return res.status(400).json({ ok: false, error: "Agrega al menos un producto válido del catálogo." });
+    }
+
+    const validityDays = Math.max(1, Math.min(90, Math.round(Number(req.body?.validityDays) || 7)));
+    const authorizeNow = req.body?.authorizeNow !== false;
+    const { subtotalUsd, ivaAmountUsd, totalUsd } = computeQuoteTotals(items, applyIva, ivaPercent);
+
+    const newQuote: RamaxQuoteRequest = {
+      id: `q_${crypto.randomBytes(6).toString("hex")}`,
+      quoteNumber: nextQuoteNumber(ctx.store.quotes),
+      status: authorizeNow ? "AUTORIZADO" : "PENDIENTE",
+      createdAt: now,
+      updatedAt: now,
+      authorizedAt: authorizeNow ? now : null,
+      authorizedBy: authorizeNow ? ctx.authUser.email : null,
+      rejectedAt: null,
+      rejectedBy: null,
+      clientKeyId: "admin_direct",
+      clientKeyLabel: `Emitido por ${ctx.authUser.email}`,
+      customer: {
+        ...customer,
+        rifOrCedula: customer.rifOrCedula || "Por confirmar",
+        phone: customer.phone || "Por confirmar",
+        fiscalAddress: customer.fiscalAddress || "Venezuela",
+      },
+      items,
+      applyIva,
+      ivaPercent,
+      subtotalUsd,
+      ivaAmountUsd,
+      totalUsd,
+      validityDays,
+      paymentTerms: String(req.body?.paymentTerms || DEFAULT_PAYMENT_TERMS).trim().slice(0, 300),
+      deliveryTerms: String(req.body?.deliveryTerms || DEFAULT_DELIVERY_TERMS).trim().slice(0, 300),
+      companyRif: String(req.body?.companyRif || "").trim().toUpperCase().slice(0, 32),
+      adminNotes: String(req.body?.adminNotes || "").trim().slice(0, 500),
+      source: "admin_direct",
+    };
+
+    const nextQuotes = [newQuote, ...ctx.store.quotes].slice(0, 250);
+    const storageMode = await saveStore({ ...ctx.store, quotes: nextQuotes });
+    return res.status(200).json({ ok: true, storageMode, quote: newQuote, quotes: nextQuotes });
+  }
+
+  const quoteId = String(req.body?.quoteId || "").trim();
+  const idx = ctx.store.quotes.findIndex((q) => q.id === quoteId);
+  if (idx === -1) {
+    return res.status(404).json({ ok: false, error: "Presupuesto no encontrado en el registro." });
+  }
+
+  if (action === "delete") {
+    const nextQuotes = ctx.store.quotes.filter((q) => q.id !== quoteId);
+    const storageMode = await saveStore({ ...ctx.store, quotes: nextQuotes });
+    return res.status(200).json({ ok: true, storageMode, quotes: nextQuotes });
+  }
+
+  const existing = ctx.store.quotes[idx];
+  const applyIva = req.body?.applyIva !== undefined ? Boolean(req.body.applyIva) : existing.applyIva;
+  const ivaPercent =
+    req.body?.ivaPercent !== undefined && Number.isFinite(Number(req.body.ivaPercent))
+      ? Number(req.body.ivaPercent)
+      : existing.ivaPercent;
+  const updatedItems =
+    Array.isArray(req.body?.items) && req.body.items.length > 0
+      ? buildQuoteItemsFromCatalog(req.body.items, ctx.store.items, true, applyIva, ivaPercent)
+      : recalculateQuoteItemsTax(existing.items, applyIva, ivaPercent);
+
+  if (updatedItems.length === 0) {
+    return res.status(400).json({ ok: false, error: "El presupuesto debe conservar al menos un producto." });
+  }
+
+  const { subtotalUsd, ivaAmountUsd, totalUsd } = computeQuoteTotals(updatedItems, applyIva, ivaPercent);
+
+  let nextStatus = existing.status;
+  let authorizedAt = existing.authorizedAt || null;
+  let authorizedBy = existing.authorizedBy || null;
+  let rejectedAt = existing.rejectedAt || null;
+  let rejectedBy = existing.rejectedBy || null;
+
+  if (action === "authorize") {
+    nextStatus = "AUTORIZADO";
+    authorizedAt = now;
+    authorizedBy = ctx.authUser.email;
+    rejectedAt = null;
+    rejectedBy = null;
+  } else if (action === "reject") {
+    nextStatus = "RECHAZADO";
+    rejectedAt = now;
+    rejectedBy = ctx.authUser.email;
+  }
+
+  const updatedQuote: RamaxQuoteRequest = {
+    ...existing,
+    status: nextStatus,
+    updatedAt: now,
+    authorizedAt,
+    authorizedBy,
+    rejectedAt,
+    rejectedBy,
+    customer: req.body?.customer ? sanitizeCustomerPayload(req.body.customer) : existing.customer,
+    items: updatedItems,
+    applyIva,
+    ivaPercent,
+    subtotalUsd,
+    ivaAmountUsd,
+    totalUsd,
+    validityDays:
+      req.body?.validityDays !== undefined
+        ? Math.max(1, Math.min(90, Math.round(Number(req.body.validityDays) || 7)))
+        : existing.validityDays,
+    paymentTerms:
+      req.body?.paymentTerms !== undefined
+        ? String(req.body.paymentTerms || DEFAULT_PAYMENT_TERMS).trim().slice(0, 300)
+        : existing.paymentTerms,
+    deliveryTerms:
+      req.body?.deliveryTerms !== undefined
+        ? String(req.body.deliveryTerms || DEFAULT_DELIVERY_TERMS).trim().slice(0, 300)
+        : existing.deliveryTerms,
+    companyRif:
+      req.body?.companyRif !== undefined
+        ? String(req.body.companyRif || "").trim().toUpperCase().slice(0, 32)
+        : existing.companyRif,
+    adminNotes:
+      req.body?.adminNotes !== undefined
+        ? String(req.body.adminNotes || "").trim().slice(0, 500)
+        : existing.adminNotes,
+  };
+
+  const nextQuotes = [...ctx.store.quotes];
+  nextQuotes[idx] = updatedQuote;
+  const storageMode = await saveStore({ ...ctx.store, quotes: nextQuotes });
+  return res.status(200).json({ ok: true, storageMode, quote: updatedQuote, quotes: nextQuotes });
 }

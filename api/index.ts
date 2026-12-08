@@ -25,6 +25,9 @@ import {
   handleRamaxAdminInventory,
   handleRamaxAdminKeys,
   handleRamaxAdminAdmins,
+  handleRamaxClientQuoteRequest,
+  handleRamaxClientQuoteList,
+  handleRamaxAdminQuotes,
 } from "./_ramax/inventoryPortal.js";
 export { registerTempPhoto };
 
@@ -552,9 +555,12 @@ app.post("/api/auth/verify-turnstile", async (req, res) => {
 
 app.get("/api/ramax/status", handleRamaxStatus);
 app.post("/api/ramax/client-access", handleRamaxClientAccess);
+app.post("/api/ramax/client-quotes", handleRamaxClientQuoteRequest);
+app.post("/api/ramax/client-quotes/list", handleRamaxClientQuoteList);
 app.post("/api/ramax/admin/session", handleRamaxAdminSession);
 app.post("/api/ramax/admin/inventory", handleRamaxAdminInventory);
 app.post("/api/ramax/admin/keys", handleRamaxAdminKeys);
 app.post("/api/ramax/admin/admins", handleRamaxAdminAdmins);
+app.post("/api/ramax/admin/quotes", handleRamaxAdminQuotes);
 
 export default app;

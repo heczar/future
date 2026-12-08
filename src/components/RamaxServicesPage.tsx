@@ -10,6 +10,7 @@ import {
   Copy,
   ExternalLink,
   FileSpreadsheet,
+  FileText,
   KeyRound,
   Lock,
   LogOut,
@@ -19,6 +20,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  ShoppingCart,
   Trash2,
   Unlock,
   Upload,
@@ -30,6 +32,12 @@ import {
 import { useAuth } from './AuthWrapper';
 import RamaxAllianceSection from './RamaxAllianceSection';
 import TurnstileChallenge from './TurnstileChallenge';
+import {
+  AdminQuotesPanel,
+  ClientCartModal,
+  ClientQuotesSection,
+  type RamaxQuoteRecord,
+} from './RamaxQuotesWorkspace';
 import { RAMAX_ALLIANCE, buildPublicWhatsappUrl } from '../constants/futuraConfig';
 
 interface RamaxServicesPageProps {
@@ -300,8 +308,15 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
   const [searchQuery, setSearchQuery] = useState('');
   const [brandFilter, setBrandFilter] = useState<string>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
-  const [adminSubTab, setAdminSubTab] = useState<'inventory' | 'upload' | 'keys' | 'admins'>('inventory');
+  const [adminSubTab, setAdminSubTab] = useState<'inventory' | 'quotes' | 'upload' | 'keys' | 'admins'>('inventory');
   const [previewItem, setPreviewItem] = useState<(AdminInventoryItem | ClientInventoryItem) | null>(null);
+
+  const [clientRawKey, setClientRawKey] = useState('');
+  const [clientCart, setClientCart] = useState<Record<string, number>>({});
+  const [cartModalOpen, setCartModalOpen] = useState(false);
+  const [clientQuotes, setClientQuotes] = useState<RamaxQuoteRecord[]>([]);
+  const [refreshingClientQuotes, setRefreshingClientQuotes] = useState(false);
+  const [adminQuotes, setAdminQuotes] = useState<RamaxQuoteRecord[]>([]);
 
   const [weekLabelInput, setWeekLabelInput] = useState(() => {
     const d = new Date();
@@ -380,6 +395,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
           resetTurnstile();
           return;
         }
+        setClientRawKey(keyCode.trim());
         setClientSession({
           clientLabel: data.clientLabel,
           company: data.company,
@@ -389,6 +405,20 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
           updatedAt: data.updatedAt,
           items: data.items || [],
         });
+        // Cargar presupuestos previos del cliente
+        try {
+          const qResp = await fetch('/api/ramax/client-quotes/list', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ accessKey: keyCode.trim() }),
+          });
+          const qData = await qResp.json();
+          if (qResp.ok && qData?.ok && Array.isArray(qData.quotes)) {
+            setClientQuotes(qData.quotes);
+          }
+        } catch {
+          // Ignore optional initial quote history load failure
+        }
         setBrandFilter('ALL');
         setCategoryFilter('ALL');
         setSuccessMsg(`Bienvenido ${data.clientLabel}. Catálogo actualizado listo.`);
@@ -452,6 +482,24 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
         clientKeys: data.clientKeys || [],
         adminEmails: data.adminEmails || [],
       });
+      // Cargar solicitudes de presupuesto para revisión administrativa
+      try {
+        const qResp = await fetch('/api/ramax/admin/quotes', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+            'x-ramax-session': data.ramaxSessionToken,
+          },
+          body: JSON.stringify({ action: 'list' }),
+        });
+        const qData = await qResp.json();
+        if (qResp.ok && qData?.ok && Array.isArray(qData.quotes)) {
+          setAdminQuotes(qData.quotes);
+        }
+      } catch {
+        // Ignore initial quotes list error; admin can refresh in tab
+      }
       setBrandFilter('ALL');
       setCategoryFilter('ALL');
       setSuccessMsg(`Panel activo (${data.email}). Costos, +35% y generador de claves listos.`);
@@ -662,6 +710,101 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
       // Ignore clipboard permission failures
     }
   };
+
+  const refreshClientQuotes = useCallback(async () => {
+    if (!clientRawKey) return;
+    setRefreshingClientQuotes(true);
+    try {
+      const resp = await fetch('/api/ramax/client-quotes/list', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessKey: clientRawKey }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data?.ok && Array.isArray(data.quotes)) {
+        setClientQuotes(data.quotes);
+      }
+    } finally {
+      setRefreshingClientQuotes(false);
+    }
+  }, [clientRawKey]);
+
+  const handleAdminQuoteAction = useCallback(
+    async (payload: Record<string, any>) => {
+      if (!adminSession || !user) return;
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const idToken = await user.getIdToken();
+        const resp = await fetch('/api/ramax/admin/quotes', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+            'x-ramax-session': adminSession.ramaxSessionToken,
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data?.ok) {
+          setErrorMsg(data?.error || 'No se pudo procesar el presupuesto.');
+          return;
+        }
+        if (Array.isArray(data.quotes)) {
+          setAdminQuotes(data.quotes);
+        }
+        if (payload.action === 'authorize') {
+          setSuccessMsg('Presupuesto autorizado correctamente. PDF formal listo para descarga.');
+        } else if (payload.action === 'create_direct') {
+          setSuccessMsg('Presupuesto formal creado y autorizado correctamente.');
+        } else if (payload.action === 'update') {
+          setSuccessMsg('Cambios guardados en el presupuesto.');
+        } else if (payload.action === 'reject') {
+          setSuccessMsg('Presupuesto marcado como rechazado.');
+        } else if (payload.action === 'delete') {
+          setSuccessMsg('Presupuesto eliminado.');
+        }
+      } catch {
+        setErrorMsg('Error de conexión gestionando presupuestos.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [adminSession, user]
+  );
+
+  const updateCartQty = useCallback((sku: string, nextQty: number) => {
+    setClientCart((prev) => {
+      const cleanQty = Math.max(0, Math.round(nextQty));
+      if (cleanQty <= 0) {
+        const copy = { ...prev };
+        delete copy[sku];
+        return copy;
+      }
+      return { ...prev, [sku]: cleanQty };
+    });
+  }, []);
+
+  const cartUnitsCount = useMemo(
+    () => Object.values(clientCart).reduce((acc, q) => acc + Math.max(0, q), 0),
+    [clientCart]
+  );
+
+  const cartEstimatedTotals = useMemo(() => {
+    if (!clientSession || !clientSession.allowSalePrice) return null;
+    const bySku = new Map(clientSession.items.map((it) => [it.sku.toUpperCase(), it]));
+    let subtotal = 0;
+    for (const [sku, qty] of Object.entries(clientCart)) {
+      const found = bySku.get(sku.toUpperCase());
+      if (found && typeof found.salePriceUsd === 'number' && qty > 0) {
+        subtotal += found.salePriceUsd * qty;
+      }
+    }
+    subtotal = Math.round(subtotal * 100) / 100;
+    const iva = Math.round(subtotal * 16) / 100;
+    const total = Math.round((subtotal + iva) * 100) / 100;
+    return { subtotal, iva, total };
+  }, [clientCart, clientSession]);
 
   const activeItems = adminSession ? adminSession.items : clientSession ? clientSession.items : [];
 
@@ -1024,17 +1167,41 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                   </div>
                   <div className="text-slate-400 text-[11px]">{clientSession.weekLabel}</div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setClientSession(null);
-                    setSuccessMsg(null);
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-300 cursor-pointer"
-                >
-                  Salir
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCartModalOpen(true)}
+                    className="px-4 py-2 rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 hover:brightness-110 text-slate-950 font-black text-xs inline-flex items-center gap-1.5 shadow cursor-pointer"
+                  >
+                    <ShoppingCart className="w-4 h-4" />
+                    <span>
+                      Pedido ({cartUnitsCount})
+                      {cartEstimatedTotals && cartUnitsCount > 0
+                        ? ` · Neto $${cartEstimatedTotals.subtotal.toFixed(2)} | Total c/IVA $${cartEstimatedTotals.total.toFixed(2)}`
+                        : ''}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClientSession(null);
+                      setClientCart({});
+                      setClientQuotes([]);
+                      setSuccessMsg(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-300 cursor-pointer"
+                  >
+                    Salir
+                  </button>
+                </div>
               </div>
+
+              <ClientQuotesSection
+                quotes={clientQuotes}
+                allowSalePrice={clientSession.allowSalePrice}
+                onRefresh={refreshClientQuotes}
+                refreshing={refreshingClientQuotes}
+              />
 
               <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                 <div className="md:col-span-6 relative">
@@ -1151,6 +1318,20 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                           </td>
                           <td className="p-3.5 align-top">
                             <div className="flex flex-col gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => updateCartQty(item.sku, (clientCart[item.sku] || 0) + 1)}
+                                className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full font-bold whitespace-nowrap cursor-pointer ${
+                                  clientCart[item.sku]
+                                    ? 'bg-emerald-500 text-slate-950'
+                                    : 'bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200'
+                                }`}
+                              >
+                                <ShoppingCart className="w-3.5 h-3.5" />
+                                <span>
+                                  {clientCart[item.sku] ? `En Pedido (${clientCart[item.sku]}) +1` : '+ Agregar'}
+                                </span>
+                              </button>
                               <a
                                 href={buildPublicWhatsappUrl(
                                   `Hola Inversiones Ramax Service C.A. × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización: ${item.brand} — ${item.model} (SKU: ${item.sku}).`
@@ -1160,13 +1341,13 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                                 className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 font-bold whitespace-nowrap"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
-                                <span>Cotizar</span>
+                                <span>WhatsApp</span>
                               </a>
                               <a
                                 href={buildProductWebSearchUrl(item)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-300 font-bold whitespace-nowrap"
+                                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-slate-300 font-bold whitespace-nowrap"
                               >
                                 <ExternalLink className="w-3 h-3" />
                                 <span>Ref. Web</span>
@@ -1216,6 +1397,11 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
               <div className="flex flex-wrap gap-2">
                 {[
                   { id: 'inventory', label: `Inventario (${adminSession.items.length})`, icon: Package },
+                  {
+                    id: 'quotes',
+                    label: `Presupuestos (${adminQuotes.filter((q) => q.status === 'PENDIENTE').length > 0 ? `${adminQuotes.filter((q) => q.status === 'PENDIENTE').length} pend.` : adminQuotes.length})`,
+                    icon: FileText,
+                  },
                   { id: 'keys', label: `Claves Clientes (${adminSession.clientKeys.length})`, icon: KeyRound },
                   { id: 'upload', label: 'Subir Excel', icon: FileSpreadsheet },
                   ...(adminSession.isOwner
@@ -1520,6 +1706,18 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                 </div>
               )}
 
+              {/* TAB 1.5: PRESUPUESTOS Y AUTORIZACIONES PDF */}
+              {adminSubTab === 'quotes' && (
+                <AdminQuotesPanel
+                  quotes={adminQuotes}
+                  catalogItems={adminSession.items}
+                  hasFirebaseAdmin={adminSession.hasFirebaseAdmin}
+                  loading={loading}
+                  onRefresh={() => handleAdminQuoteAction({ action: 'list' })}
+                  onQuoteAction={handleAdminQuoteAction}
+                />
+              )}
+
               {/* TAB 3: SUBIR EXCEL */}
               {adminSubTab === 'upload' && (
                 <div className="space-y-4 p-5 rounded-2xl bg-black/40 border border-white/10">
@@ -1734,17 +1932,32 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     {clientSession && !adminSession && (
-                      <a
-                        href={buildPublicWhatsappUrl(
-                          `Hola Inversiones Ramax Service C.A. × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización: ${previewItem.brand} — ${previewItem.model} (SKU: ${previewItem.sku}).`
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>Cotizar</span>
-                      </a>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateCartQty(previewItem.sku, (clientCart[previewItem.sku] || 0) + 1);
+                            setSuccessMsg(`${previewItem.model} agregado al carrito de presupuesto.`);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
+                        >
+                          <ShoppingCart className="w-3.5 h-3.5" />
+                          <span>
+                            {clientCart[previewItem.sku] ? `En Pedido (${clientCart[previewItem.sku]}) +1` : '+ Agregar al Carrito'}
+                          </span>
+                        </button>
+                        <a
+                          href={buildPublicWhatsappUrl(
+                            `Hola Inversiones Ramax Service C.A. × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización: ${previewItem.brand} — ${previewItem.model} (SKU: ${previewItem.sku}).`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 text-emerald-300 font-bold text-xs cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>WhatsApp</span>
+                        </a>
+                      </>
                     )}
                     <a
                       href={buildProductWebSearchUrl(previewItem)}
@@ -1760,6 +1973,33 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
               </div>
             </div>
           </div>,
+          document.body
+        )}
+
+      {/* MODAL CARRITO Y SOLICITUD DE PRESUPUESTO CLIENTE */}
+      {clientSession &&
+        !adminSession &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <ClientCartModal
+            open={cartModalOpen}
+            onClose={() => setCartModalOpen(false)}
+            cart={clientCart}
+            catalogItems={clientSession.items}
+            allowSalePrice={clientSession.allowSalePrice}
+            clientLabel={clientSession.clientLabel}
+            clientCompany={clientSession.company}
+            keyCode={clientSession.keyCode}
+            rawAccessKey={clientRawKey}
+            onUpdateQty={updateCartQty}
+            onClearCart={() => setClientCart({})}
+            onQuoteSubmitted={(newQ) => {
+              setClientQuotes((prev) => [newQ, ...prev]);
+              setSuccessMsg(
+                `Solicitud ${newQ.quoteNumber} enviada para revisión administrativa. Podrás descargar tu PDF oficial apenas sea autorizada.`
+              );
+            }}
+          />,
           document.body
         )}
     </div>
