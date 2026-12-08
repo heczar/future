@@ -25,6 +25,7 @@ export interface RamaxInventoryItem {
   markupPercent: number;
   salePriceUsd: number | null;
   profitUsd: number | null;
+  imageUrl?: string;
   notes?: string;
   updatedAt: string;
 }
@@ -65,7 +66,10 @@ const FIREBASE_WEB_API_KEY = (
 ).trim();
 
 const STORE_DOC_COLLECTION = "ramax_portal";
-const STORE_DOC_ID = "state_v3_dic2026";
+const STORE_DOC_ID = "state_v4_dic2026";
+const SEED_IMAGE_BY_SKU = new Map<string, string>(
+  INITIAL_RAMAX_SEED_ROWS.filter((r) => Boolean(r.imageUrl)).map((r) => [r.sku, r.imageUrl!])
+);
 
 function deriveAvailability(stockQty: number, explicitStatus?: string): AvailabilityStatus {
   const raw = String(explicitStatus || "").trim().toUpperCase();
@@ -105,6 +109,7 @@ function buildSeedCatalogItems(): RamaxInventoryItem[] {
       markupPercent: DEFAULT_MARKUP_PERCENT,
       salePriceUsd: sale,
       profitUsd: profit,
+      imageUrl: row.imageUrl,
       notes: row.notes,
       updatedAt: seededAt,
     };
@@ -190,13 +195,13 @@ async function getFirestoreDb(): Promise<any | null> {
 
 function getLocalFilePath(): string {
   if (process.env.VERCEL || process.platform !== "win32") {
-    return "/tmp/ramax_portal_store_v3.json";
+    return "/tmp/ramax_portal_store_v4.json";
   }
   const dataDir = path.resolve(process.cwd(), ".data");
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
-  return path.join(dataDir, "ramax_portal_store_v3.json");
+  return path.join(dataDir, "ramax_portal_store_v4.json");
 }
 
 function sanitizeStore(raw: Partial<RamaxPortalStore> | null | undefined): RamaxPortalStore {
@@ -210,7 +215,11 @@ function sanitizeStore(raw: Partial<RamaxPortalStore> | null | undefined): Ramax
       )
     : [OWNER_EMAIL];
 
-  const items = Array.isArray(raw.items) && raw.items.length > 0 ? raw.items : base.items;
+  const rawItems = Array.isArray(raw.items) && raw.items.length > 0 ? raw.items : base.items;
+  const items = rawItems.map((it) => ({
+    ...it,
+    imageUrl: it.imageUrl || SEED_IMAGE_BY_SKU.get(it.sku),
+  }));
   const clientKeys = Array.isArray(raw.clientKeys)
     ? raw.clientKeys.map((k) => ({
         ...k,
@@ -450,6 +459,10 @@ function sanitizeInventoryItems(rawItems: any[], markupPercent = DEFAULT_MARKUP_
       markupPercent: safeMarkup,
       salePriceUsd,
       profitUsd,
+      imageUrl:
+        typeof row.imageUrl === "string" && row.imageUrl.trim()
+          ? row.imageUrl.trim().slice(0, 300)
+          : SEED_IMAGE_BY_SKU.get(sku.slice(0, 64)),
       notes: String(row.notes || "").trim().slice(0, 200) || undefined,
       updatedAt: nowIso,
     });
@@ -465,6 +478,7 @@ function toClientSafeItem(item: RamaxInventoryItem, showExactQty: boolean, allow
     category: item.category,
     model: item.model,
     specs: item.specs,
+    imageUrl: item.imageUrl || SEED_IMAGE_BY_SKU.get(item.sku),
     availabilityStatus: item.availabilityStatus,
     stockDisplay: showExactQty
       ? `${item.stockQty} und.`

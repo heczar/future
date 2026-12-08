@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Copy,
+  ExternalLink,
   FileSpreadsheet,
   KeyRound,
   Lock,
@@ -22,6 +23,8 @@ import {
   Upload,
   UserPlus,
   Users,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { useAuth } from './AuthWrapper';
 import RamaxAllianceSection from './RamaxAllianceSection';
@@ -46,6 +49,7 @@ interface AdminInventoryItem {
   markupPercent: number;
   salePriceUsd: number | null;
   profitUsd: number | null;
+  imageUrl?: string;
   notes?: string;
   updatedAt: string;
 }
@@ -57,11 +61,17 @@ interface ClientInventoryItem {
   category: string;
   model: string;
   specs: string;
+  imageUrl?: string;
   availabilityStatus: 'DISPONIBLE' | 'ULTIMAS_UNIDADES' | 'BAJO_PEDIDO' | 'AGOTADO';
   stockDisplay: string;
   salePriceUsd?: number;
   notes?: string;
   updatedAt: string;
+}
+
+function buildProductWebSearchUrl(item: { brand: string; sku: string; model: string }): string {
+  const q = `${item.brand} ${item.sku} ${item.model} especificaciones ficha tecnica`;
+  return `https://www.google.com/search?q=${encodeURIComponent(q.trim())}`;
 }
 
 interface ClientAccessKeyItem {
@@ -290,6 +300,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
   const [brandFilter, setBrandFilter] = useState<string>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [adminSubTab, setAdminSubTab] = useState<'inventory' | 'upload' | 'keys' | 'admins'>('inventory');
+  const [previewItem, setPreviewItem] = useState<(AdminInventoryItem | ClientInventoryItem) | null>(null);
 
   const [weekLabelInput, setWeekLabelInput] = useState(() => {
     const d = new Date();
@@ -1069,23 +1080,46 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-white/10 bg-white/[0.03] text-slate-300 font-mono uppercase text-[11px]">
+                        <th scope="col" className="p-3.5">Foto</th>
                         <th scope="col" className="p-3.5">Marca / Cat.</th>
                         <th scope="col" className="p-3.5">SKU</th>
                         <th scope="col" className="p-3.5">Producto &amp; Especificaciones</th>
                         {clientSession.allowSalePrice && <th scope="col" className="p-3.5">Precio USD</th>}
                         <th scope="col" className="p-3.5">Stock</th>
-                        <th scope="col" className="p-3.5">Pedir</th>
+                        <th scope="col" className="p-3.5">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
                       {(filteredItems as ClientInventoryItem[]).map((item) => (
                         <tr key={item.id} className="hover:bg-white/[0.02]">
+                          <td className="p-3 align-top">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewItem(item)}
+                              title="Ver foto y ficha ampliada"
+                              className="group relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white p-1 border border-white/15 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer"
+                            >
+                              {item.imageUrl ? (
+                                <img
+                                  src={item.imageUrl}
+                                  alt={item.model}
+                                  loading="lazy"
+                                  className="w-full h-full object-contain"
+                                />
+                              ) : (
+                                <Package className="w-6 h-6 text-slate-400" />
+                              )}
+                              <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                <ZoomIn className="w-4 h-4 text-white" />
+                              </span>
+                            </button>
+                          </td>
                           <td className="p-3.5 align-top">
                             <div className="font-mono font-bold text-sky-300">{item.brand}</div>
                             <div className="text-[10px] text-slate-400">{item.category}</div>
                           </td>
                           <td className="p-3.5 font-mono text-slate-400 align-top whitespace-nowrap">{item.sku}</td>
-                          <td className="p-3.5 align-top min-w-[240px]">
+                          <td className="p-3.5 align-top min-w-[230px]">
                             <div className="font-bold text-white">{item.model}</div>
                             {item.specs && <div className="text-[11px] text-slate-300 mt-1 leading-relaxed">{item.specs}</div>}
                             {item.notes && (
@@ -1109,17 +1143,28 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                             </span>
                           </td>
                           <td className="p-3.5 align-top">
-                            <a
-                              href={buildPublicWhatsappUrl(
-                                `Hola Inversiones Ramax Service C.A. × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización: ${item.brand} — ${item.model} (SKU: ${item.sku}).`
-                              )}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 font-bold whitespace-nowrap"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              <span>Cotizar</span>
-                            </a>
+                            <div className="flex flex-col gap-1.5">
+                              <a
+                                href={buildPublicWhatsappUrl(
+                                  `Hola Inversiones Ramax Service C.A. × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización: ${item.brand} — ${item.model} (SKU: ${item.sku}).`
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 font-bold whitespace-nowrap"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                <span>Cotizar</span>
+                              </a>
+                              <a
+                                href={buildProductWebSearchUrl(item)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-300 font-bold whitespace-nowrap"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                <span>Ref. Web</span>
+                              </a>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1237,6 +1282,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-white/10 bg-white/[0.03] text-slate-300 font-mono uppercase text-[11px]">
+                          <th scope="col" className="p-3.5">Foto</th>
                           <th scope="col" className="p-3.5">Marca / Cat.</th>
                           <th scope="col" className="p-3.5">SKU</th>
                           <th scope="col" className="p-3.5">Producto &amp; Especificaciones</th>
@@ -1244,18 +1290,40 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                           <th scope="col" className="p-3.5">Costo USD</th>
                           <th scope="col" className="p-3.5">+{adminSession.defaultMarkupPercent}%</th>
                           <th scope="col" className="p-3.5">Venta USD</th>
-                          <th scope="col" className="p-3.5">Estado</th>
+                          <th scope="col" className="p-3.5">Ref.</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
                         {(filteredItems as AdminInventoryItem[]).map((item) => (
                           <tr key={item.id} className="hover:bg-white/[0.02]">
+                            <td className="p-3 align-top">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewItem(item)}
+                                title="Ver foto y ficha ampliada"
+                                className="group relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-white p-1 border border-white/15 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer"
+                              >
+                                {item.imageUrl ? (
+                                  <img
+                                    src={item.imageUrl}
+                                    alt={item.model}
+                                    loading="lazy"
+                                    className="w-full h-full object-contain"
+                                  />
+                                ) : (
+                                  <Package className="w-6 h-6 text-slate-400" />
+                                )}
+                                <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                  <ZoomIn className="w-4 h-4 text-white" />
+                                </span>
+                              </button>
+                            </td>
                             <td className="p-3.5 align-top">
                               <div className="font-mono font-bold text-sky-300">{item.brand}</div>
                               <div className="text-[10px] text-slate-400">{item.category}</div>
                             </td>
                             <td className="p-3.5 font-mono text-slate-400 align-top whitespace-nowrap">{item.sku}</td>
-                            <td className="p-3.5 align-top min-w-[240px]">
+                            <td className="p-3.5 align-top min-w-[230px]">
                               <div className="font-bold text-white">{item.model}</div>
                               {item.specs && (
                                 <div className="text-[11px] text-slate-300 mt-1 leading-relaxed">{item.specs}</div>
@@ -1266,7 +1334,16 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                                 </div>
                               )}
                             </td>
-                            <td className="p-3.5 font-mono font-bold text-white align-top">{item.stockQty}</td>
+                            <td className="p-3.5 font-mono font-bold text-white align-top whitespace-nowrap">
+                              <div>{item.stockQty}</div>
+                              <span
+                                className={`inline-flex mt-1 px-2 py-0.5 rounded-full border text-[9px] font-mono font-bold ${availabilityBadgeStyle(
+                                  item.availabilityStatus
+                                )}`}
+                              >
+                                {item.availabilityStatus}
+                              </span>
+                            </td>
                             <td className="p-3.5 font-mono text-slate-300 align-top whitespace-nowrap">
                               {item.wholesalePriceUsd !== null ? `$${item.wholesalePriceUsd.toFixed(2)}` : 'Obsequio'}
                             </td>
@@ -1277,13 +1354,15 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                               {item.salePriceUsd !== null ? `$${item.salePriceUsd.toFixed(2)}` : 'Obsequio'}
                             </td>
                             <td className="p-3.5 align-top whitespace-nowrap">
-                              <span
-                                className={`inline-flex px-2.5 py-1 rounded-full border text-[10px] font-mono font-bold ${availabilityBadgeStyle(
-                                  item.availabilityStatus
-                                )}`}
+                              <a
+                                href={buildProductWebSearchUrl(item)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-300 font-bold"
                               >
-                                {item.availabilityStatus}
-                              </span>
+                                <ExternalLink className="w-3 h-3" />
+                                <span>Ref. Web</span>
+                              </a>
                             </td>
                           </tr>
                         ))}
@@ -1561,6 +1640,76 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
         </section>
         )}
       </main>
+
+      {/* MODAL DE VISTA AMPLIADA DE FOTO Y REFERENCIA WEB */}
+      {previewItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPreviewItem(null)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm p-4 flex items-center justify-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-3xl bg-[#0A1120] border border-sky-500/35 p-5 sm:p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="text-[11px] font-mono font-bold text-sky-300 uppercase">
+                  {previewItem.brand} · {previewItem.category} · {previewItem.sku}
+                </div>
+                <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
+                  {previewItem.model}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewItem(null)}
+                aria-label="Cerrar vista"
+                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="w-full h-56 sm:h-64 rounded-2xl bg-white p-4 flex items-center justify-center overflow-hidden">
+              {previewItem.imageUrl ? (
+                <img
+                  src={previewItem.imageUrl}
+                  alt={previewItem.model}
+                  className="max-w-full max-h-full object-contain"
+                />
+              ) : (
+                <div className="text-center text-slate-400 space-y-1">
+                  <Package className="w-10 h-10 mx-auto" />
+                  <div className="text-xs font-mono">Sin foto en el archivo Excel</div>
+                </div>
+              )}
+            </div>
+
+            {previewItem.specs && (
+              <p className="text-xs text-slate-300 leading-relaxed">{previewItem.specs}</p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+              {typeof previewItem.salePriceUsd === 'number' && (
+                <div className="text-sm font-mono font-black text-emerald-300">
+                  Precio USD: ${previewItem.salePriceUsd.toFixed(2)}
+                </div>
+              )}
+              <a
+                href={buildProductWebSearchUrl(previewItem)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Buscar Ficha en la Web</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
