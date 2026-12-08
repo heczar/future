@@ -65,7 +65,7 @@ const FIREBASE_WEB_API_KEY = (
 ).trim();
 
 const STORE_DOC_COLLECTION = "ramax_portal";
-const STORE_DOC_ID = "state_v2";
+const STORE_DOC_ID = "state_v3_dic2026";
 
 function deriveAvailability(stockQty: number, explicitStatus?: string): AvailabilityStatus {
   const raw = String(explicitStatus || "").trim().toUpperCase();
@@ -86,7 +86,7 @@ function normalizeBrandName(rawBrand: unknown): string {
 }
 
 function buildSeedCatalogItems(): RamaxInventoryItem[] {
-  const seededAt = "2026-12-08T05:30:00.000Z";
+  const seededAt = "2026-12-08T14:00:00.000Z";
   return INITIAL_RAMAX_SEED_ROWS.map((row, idx) => {
     const wholesale = row.wholesalePriceUsd;
     const sale = applyMarkup(wholesale, DEFAULT_MARKUP_PERCENT);
@@ -113,9 +113,9 @@ function buildSeedCatalogItems(): RamaxInventoryItem[] {
 
 function createDefaultStore(): RamaxPortalStore {
   return {
-    weekLabel: "Lista Mayorista Nov–Dic 2026 (+35% Ganancia)",
-    updatedAt: "2026-12-08T05:30:00.000Z",
-    updatedBy: "Catálogo Inicial Verificado (173 SKUs)",
+    weekLabel: "Lista Mayorista Diciembre 2026 (+35% Ganancia)",
+    updatedAt: "2026-12-08T14:00:00.000Z",
+    updatedBy: "Lista Oficial Diciembre 2026 (181 SKUs)",
     defaultMarkupPercent: DEFAULT_MARKUP_PERCENT,
     items: buildSeedCatalogItems(),
     clientKeys: [],
@@ -190,13 +190,13 @@ async function getFirestoreDb(): Promise<any | null> {
 
 function getLocalFilePath(): string {
   if (process.env.VERCEL || process.platform !== "win32") {
-    return "/tmp/ramax_portal_store_v2.json";
+    return "/tmp/ramax_portal_store_v3.json";
   }
   const dataDir = path.resolve(process.cwd(), ".data");
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
-  return path.join(dataDir, "ramax_portal_store_v2.json");
+  return path.join(dataDir, "ramax_portal_store_v3.json");
 }
 
 function sanitizeStore(raw: Partial<RamaxPortalStore> | null | undefined): RamaxPortalStore {

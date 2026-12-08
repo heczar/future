@@ -644,7 +644,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                   Inventario Mayorista Tecnológico en Tiempo Real (+35%)
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                  Catálogo verificado con especificaciones técnicas detalladas (HP, Epson, Hikvision, ADATA, Poly, CDP, APC, Linksys, Maxell y más). Los <strong>administradores</strong> ven costos mayoristas, margen +35% y precio de venta; los <strong>clientes con clave</strong> ven disponibilidad inmediata.
+                  Catálogo verificado con especificaciones técnicas detalladas (HP, Dell, Epson, Canon, Hikvision, ADATA, Poly, CDP, APC, Linksys, Maxell y más). Los <strong>administradores</strong> ven costos mayoristas, margen +35% y precio de venta; los <strong>clientes con clave</strong> ven disponibilidad inmediata.
                 </p>
               </div>
 

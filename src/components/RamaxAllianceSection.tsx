@@ -64,7 +64,7 @@ export default function RamaxAllianceSection({
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[11px] font-mono font-bold uppercase">
                   <Package className="w-3.5 h-3.5" />
-                  19 Marcas Tecnológicas · 173 SKUs
+                  20 Marcas Tecnológicas · 181 SKUs
                 </span>
               </div>
 
@@ -76,7 +76,7 @@ export default function RamaxAllianceSection({
               </h1>
 
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-                División corporativa y tecnológica respaldada legalmente por <strong>{RAMAX_ALLIANCE.companyName}</strong> para contratar y facturar como Compañía Anónima proyectos de <strong>programación, nube e inteligencia artificial</strong>, ejecutar <strong>publicidad impresa, POP, textiles y seguridad industrial</strong>, y suministrar inventario mayorista en primicia en <strong>19 fabricantes líderes</strong>.
+                División corporativa y tecnológica respaldada legalmente por <strong>{RAMAX_ALLIANCE.companyName}</strong> para contratar y facturar como Compañía Anónima proyectos de <strong>programación, nube e inteligencia artificial</strong>, ejecutar <strong>publicidad impresa, POP, textiles y seguridad industrial</strong>, y suministrar inventario mayorista en primicia en <strong>20 fabricantes líderes</strong>.
               </p>
 
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400">
@@ -132,7 +132,7 @@ export default function RamaxAllianceSection({
             </p>
           </div>
           <div className="shrink-0 px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-mono font-bold">
-            ✓ Contrato C.A. + Software/IA + Stock 19 Marcas
+            ✓ Contrato C.A. + Software/IA + Stock 20 Marcas
           </div>
         </div>
 
@@ -177,13 +177,13 @@ export default function RamaxAllianceSection({
           })}
         </div>
 
-        {/* Muro de 19 Marcas de Hardware e Infraestructura del Inventario */}
+        {/* Muro de 20 Marcas de Hardware e Infraestructura del Inventario */}
         <div className="p-5 sm:p-6 rounded-2xl bg-[#060911] border border-white/10 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase text-sky-300">
                 <Package className="w-4 h-4" />
-                <span>Marcas Oficiales Disponibles en Inventario Mayorista (19 Fabricantes)</span>
+                <span>Marcas Oficiales Disponibles en Inventario Mayorista (20 Fabricantes)</span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
                 {RAMAX_ALLIANCE.wholesaleStatusDetail}

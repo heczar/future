@@ -408,9 +408,9 @@ export const RAMAX_ALLIANCE = {
   legalHighlightTitle: 'Asesorías en Programación, Mercadeo & Suministros (Cláusula Tercera)',
   legalHighlightBody:
     'Objeto social mercantil que respalda legalmente nuestros proyectos de software, agentes de IA, desarrollo web y estrategias de mercadeo en diferentes medios, integrándolos en una sola operación C.A. con ejecución física, dotación industrial y tecnología corporativa.',
-  wholesaleStatusLabel: 'Canal Mayorista Directo · 19 Marcas Líderes en Tecnología',
+  wholesaleStatusLabel: 'Canal Mayorista Directo · 20 Marcas Líderes en Tecnología',
   wholesaleStatusDetail:
-    'Cuenta corporativa habilitada con acceso prioritario en primicia a stock recién llegado al país: impresión y plotters (HP, Epson, Canon), cómputo y memoria (Lenovo, ViewSonic, ADATA, Crucial, Microsoft), gaming y potencia (Cooler Master, EVGA, MSI), videoconferencia, redes y energía (Poly, Hikvision, Linksys, CDP, APC, Targus, Maxell, Cherry).',
+    'Cuenta corporativa habilitada con acceso prioritario en primicia a stock recién llegado al país: impresión y plotters (HP, Epson, Canon), cómputo y memoria (Dell, Lenovo, ViewSonic, ADATA, Crucial, Microsoft), gaming y potencia (Cooler Master, EVGA, MSI), videoconferencia, redes y energía (Poly, Hikvision, Linksys, CDP, APC, Targus, Maxell, Cherry).',
   pillars: [
     {
       id: 'software_c_a',
@@ -438,12 +438,12 @@ export const RAMAX_ALLIANCE = {
     },
     {
       id: 'hp_epson_stock',
-      badge: '19 Fabricantes · Stock Primicia',
+      badge: '20 Fabricantes · Stock Primicia',
       title: 'Tecnología, Cómputo, Redes, Energía & Impresión Multicategoría',
       description:
-        'Dotación empresarial directa con stock verificado en tiempo real: impresoras y plotters (HP, Epson, Canon), redes PoE y monitores (Hikvision, Linksys, ViewSonic), respaldo eléctrico (CDP, APC), cómputo y almacenamiento (Lenovo, ADATA, Crucial, EVGA, Cooler Master, MSI, Poly, Microsoft, Targus, Maxell, Cherry).',
+        'Dotación empresarial directa con stock verificado en tiempo real: impresoras y plotters (HP, Epson, Canon), redes PoE y monitores (Hikvision, Linksys, ViewSonic), respaldo eléctrico (CDP, APC), cómputo y almacenamiento (Dell, Lenovo, ADATA, Crucial, EVGA, Cooler Master, MSI, Poly, Microsoft, Targus, Maxell, Cherry).',
       highlights: [
-        '173 SKUs Activos · 19 Marcas Originales',
+        '181 SKUs Activos · 20 Marcas Originales',
         'Canal Directo Mayorista Recién Ingresado',
         'Dotación Corporativa Llave en Mano',
       ],
@@ -463,7 +463,7 @@ export const RAMAX_ALLIANCE = {
     {
       step: '03',
       title: 'Dotación Multi-Marca & Entrega Física',
-      detail: 'Despachamos hardware/consumibles de las 19 marcas del inventario junto a impresión, POP, textiles o seguridad industrial.',
+      detail: 'Despachamos hardware/consumibles de las 20 marcas del inventario junto a impresión, POP, textiles o seguridad industrial.',
     },
   ],
   hardwareBrands: [
@@ -472,6 +472,7 @@ export const RAMAX_ALLIANCE = {
     { name: 'Poly', category: 'Videoconferencia · Headsets UC', logoUrl: '/brands/poly.svg', color: '#111827' },
     { name: 'Hikvision', category: 'Redes Wi-Fi 6 · PoE · Monitores', color: '#D71920' },
     { name: 'Lenovo', category: 'Portátiles Corporativos', logoUrl: '/brands/lenovo.svg', color: '#E2231A' },
+    { name: 'Dell', category: 'Desktops Corporativos Pro Slim', logoUrl: '/brands/dell.svg', color: '#007DB8' },
     { name: 'ViewSonic', category: 'Monitores FHD & Portátiles', logoUrl: '/brands/viewsonic.svg', color: '#990000' },
     { name: 'ADATA', category: 'SSD NVMe · RAM DDR4/DDR5 · USB', color: '#005BAC' },
     { name: 'Crucial', category: 'SSD SATA 2.5" Alto Desempeño', color: '#008B9B' },
