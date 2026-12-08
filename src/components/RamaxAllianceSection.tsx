@@ -18,6 +18,7 @@ interface RamaxAllianceSectionProps {
   compact?: boolean;
   embedded?: boolean;
   onOpenDedicatedPage?: () => void;
+  onOpenInventoryPage?: () => void;
 }
 
 const PILLAR_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -30,6 +31,7 @@ export default function RamaxAllianceSection({
   compact = false,
   embedded = false,
   onOpenDedicatedPage,
+  onOpenInventoryPage,
 }: RamaxAllianceSectionProps) {
   const whatsappUrl = buildPublicWhatsappUrl(
     'Hola Inversiones Ramax Service, C.A. × RMax Services 👋 Estoy interesado en un proyecto formalizado C.A. (Asesoría en Programación / Diseño / Tecnología Multi-Marca).'
@@ -282,6 +284,31 @@ export default function RamaxAllianceSection({
                 </article>
               ))}
             </div>
+          </div>
+        )}
+
+        {onOpenInventoryPage && (
+          <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-sky-500/15 via-cyan-500/10 to-emerald-500/15 border border-sky-400/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-mono font-bold uppercase text-sky-300">
+                Portal Paralelo de Stock &amp; Precios
+              </div>
+              <div className="text-sm sm:text-base font-bold text-white">
+                ¿Listo para consultar las 20 marcas y 181 productos en tiempo real?
+              </div>
+              <p className="text-xs text-slate-300">
+                Entra con tu código encriptado de cliente o con tu sesión administrativa (+35% y generador de claves).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenInventoryPage}
+              className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-gradient-to-r from-sky-500 to-cyan-400 hover:brightness-110 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg shadow-sky-500/25 cursor-pointer transition-all"
+            >
+              <Package className="w-4 h-4 shrink-0" />
+              <span>Acceder Inventario</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
           </div>
         )}
       </div>

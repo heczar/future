@@ -309,6 +309,7 @@ export function isRamaxServicesPath(): boolean {
   const search = window.location.search.toLowerCase();
   return (
     path === '/ramaxservices' ||
+    path === '/ramaxservices/inventario' ||
     path === '/ramax-services' ||
     path === '/ramax' ||
     path === '/inversiones-ramax' ||

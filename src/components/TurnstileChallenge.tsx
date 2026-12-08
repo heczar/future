@@ -65,10 +65,12 @@ export default function TurnstileChallenge({
       setErrorCode(null);
 
       try {
+        const containerWidth = containerRef.current.getBoundingClientRect().width;
+        const turnstileSize = containerWidth > 0 && containerWidth < 312 ? 'compact' : 'normal';
         widgetIdRef.current = ts.render(containerRef.current, {
           sitekey: TURNSTILE_SITE_KEY,
           theme: 'dark',
-          size: 'flexible',
+          size: turnstileSize,
           callback: (token: string) => {
             if (cancelled) return;
             setErrorCode(null);
@@ -164,7 +166,7 @@ export default function TurnstileChallenge({
 
   return (
     <div
-      className={`p-3.5 rounded-2xl border transition-colors space-y-2.5 ${
+      className={`w-full max-w-full min-w-0 overflow-hidden p-3 sm:p-4 rounded-2xl border transition-colors space-y-2.5 ${
         widgetState === 'ready'
           ? 'bg-emerald-950/25 border-emerald-500/35'
           : widgetState === 'error' || widgetState === 'expired'
@@ -172,12 +174,12 @@ export default function TurnstileChallenge({
             : 'bg-[#070B14] border-sky-500/25'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2 text-xs font-semibold min-w-0">
           {widgetState === 'ready' ? (
             <>
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="text-emerald-300">{label}: Verificado</span>
+              <span className="text-emerald-300 truncate">{label}: Verificado</span>
             </>
           ) : widgetState === 'error' || widgetState === 'expired' ? (
             <>
@@ -191,7 +193,7 @@ export default function TurnstileChallenge({
           ) : (
             <>
               <Loader2 className="w-4 h-4 text-sky-400 animate-spin shrink-0" />
-              <span className="text-sky-300">{label}: Verificando conexión...</span>
+              <span className="text-sky-300 truncate">{label}: Verificando conexión...</span>
             </>
           )}
         </div>
@@ -200,7 +202,7 @@ export default function TurnstileChallenge({
           <button
             type="button"
             onClick={forceRetry}
-            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-medium text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
           >
             <RefreshCw className="w-3 h-3" />
             <span>Reintentar</span>
@@ -208,7 +210,10 @@ export default function TurnstileChallenge({
         )}
       </div>
 
-      <div ref={containerRef} className="min-h-[65px] w-full flex items-center" />
+      <div
+        ref={containerRef}
+        className="min-h-[65px] w-full max-w-full min-w-0 overflow-hidden flex items-center justify-center [&>div]:max-w-full [&_iframe]:max-w-full"
+      />
     </div>
   );
 }

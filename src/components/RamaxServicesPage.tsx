@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
+  Building2,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -184,6 +185,25 @@ function availabilityBadgeStyle(status: string): string {
   }
 }
 
+function getRamaxViewFromLocation(): 'overview' | 'inventory' {
+  if (typeof window === 'undefined') return 'overview';
+  const path = window.location.pathname.toLowerCase().replace(/\/$/, '');
+  const hash = window.location.hash.toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  const hasCode = Boolean((params.get('codigo') || params.get('code') || '').trim());
+  const vista = (params.get('vista') || params.get('view') || '').toLowerCase();
+  if (
+    path.endsWith('/inventario') ||
+    hash === '#inventario-vivo' ||
+    vista === 'inventario' ||
+    vista === 'inventory' ||
+    hasCode
+  ) {
+    return 'inventory';
+  }
+  return 'overview';
+}
+
 export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }: RamaxServicesPageProps) {
   const { user, signIn, signInWithEmail, logout } = useAuth();
 
@@ -192,6 +212,32 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
     const params = new URLSearchParams(window.location.search);
     return (params.get('codigo') || params.get('code') || '').trim();
   }, []);
+
+  const [activeView, setActiveView] = useState<'overview' | 'inventory'>(() => getRamaxViewFromLocation());
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActiveView(getRamaxViewFromLocation());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const switchView = useCallback(
+    (nextView: 'overview' | 'inventory') => {
+      setActiveView(nextView);
+      if (!embeddedInApp && typeof window !== 'undefined') {
+        const targetPath = nextView === 'inventory' ? '/ramaxservices/inventario' : '/ramaxservices';
+        if (window.location.pathname.toLowerCase().replace(/\/$/, '') !== targetPath) {
+          window.history.pushState(null, '', targetPath);
+        }
+      }
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [embeddedInApp]
+  );
 
   const [portalStatus, setPortalStatus] = useState<PortalStatusSummary | null>(null);
   const [gateMode, setGateMode] = useState<'client' | 'admin'>(() => {
@@ -405,9 +451,10 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
     }
   }, [resetTurnstile, turnstileRequired, turnstileToken, user]);
 
-  // Auto-entrar al Panel Admin en cuanto Google/Firebase y Cloudflare están listos (1 solo paso para el usuario)
+  // Auto-entrar al Panel Admin en cuanto estamos en /ramaxservices/inventario y Google + Cloudflare están listos
   useEffect(() => {
     if (
+      activeView === 'inventory' &&
       gateMode === 'admin' &&
       user &&
       portalStatus !== null &&
@@ -421,7 +468,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
       autoTriedAdminRef.current = true;
       executeAdminUnlock();
     }
-  }, [adminSession, clientSession, executeAdminUnlock, gateMode, isTurnstileReady, loading, portalStatus, user]);
+  }, [activeView, adminSession, clientSession, executeAdminUnlock, gateMode, isTurnstileReady, loading, portalStatus, user]);
 
   // Auto-entrar Vista Cliente si viene un enlace directo ?codigo=RMX1...
   useEffect(() => {
@@ -593,7 +640,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
   };
 
   const copyClientInvite = async (k: ClientAccessKeyItem) => {
-    const directLink = `https://futura.com.ve/ramaxservices?codigo=${encodeURIComponent(k.code)}#inventario-vivo`;
+    const directLink = `https://futura.com.ve/ramaxservices/inventario?codigo=${encodeURIComponent(k.code)}`;
     const inviteText = `Hola ${k.clientName} 👋 Aquí tienes tu enlace directo al inventario disponible de Inversiones Ramax Service, C.A.:\n\n🔗 Entrar directo: ${directLink}\n🔐 Código: ${k.code}`;
     try {
       await navigator.clipboard.writeText(inviteText);
@@ -633,23 +680,29 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
   }, [activeItems, brandFilter, categoryFilter, searchQuery]);
 
   return (
-    <div className={embeddedInApp ? 'text-slate-100 font-sans space-y-6 pb-12' : 'min-h-screen bg-[#050811] text-slate-100 font-sans selection:bg-sky-500/30'}>
+    <div
+      className={
+        embeddedInApp
+          ? 'text-slate-100 font-sans space-y-6 pb-12 w-full max-w-full overflow-x-hidden'
+          : 'min-h-screen bg-[#050811] text-slate-100 font-sans selection:bg-sky-500/30 w-full max-w-full overflow-x-hidden'
+      }
+    >
       {!embeddedInApp && (
-        <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#050811]/95 border-b border-white/10 px-4 sm:px-8 py-3">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#050811]/95 border-b border-white/10 px-3 sm:px-8 py-3">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
               {onBackToApp && (
                 <button
                   type="button"
                   onClick={onBackToApp}
-                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-2.5 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>FUTURA</span>
                 </button>
               )}
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-white p-1 border border-sky-400/40 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white p-1 border border-sky-400/40 shrink-0">
                   <img
                     src={RAMAX_ALLIANCE.logoUrl}
                     alt={RAMAX_ALLIANCE.tradeBrand}
@@ -657,11 +710,13 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                   />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-black text-white truncate">
+                  <div className="text-xs sm:text-sm font-black text-white truncate">
                     {RAMAX_ALLIANCE.tradeBrand} · {RAMAX_ALLIANCE.companyName}
                   </div>
-                  <div className="text-[11px] text-sky-400 truncate">
-                    Portal Oficial e Inventario Mayorista
+                  <div className="text-[10px] sm:text-[11px] text-sky-400 truncate">
+                    {activeView === 'overview'
+                      ? 'futura.com.ve/ramaxservices'
+                      : 'futura.com.ve/ramaxservices/inventario'}
                   </div>
                 </div>
               </div>
@@ -673,7 +728,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
               )}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black inline-flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black inline-flex items-center gap-1.5 shrink-0"
             >
               <MessageCircle className="w-3.5 h-3.5" />
               <span>WhatsApp C.A.</span>
@@ -682,16 +737,67 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
         </header>
       )}
 
-      <main className={embeddedInApp ? 'space-y-8 max-w-7xl mx-auto' : 'py-5 sm:py-8 px-4 sm:px-8 space-y-8 max-w-7xl mx-auto'}>
-        {/* PORTAL DE ACCESO E INVENTARIO PRIMERO (CERO SCROLL INNECESARIO) */}
-        <section id="inventario-vivo" className="rounded-3xl bg-gradient-to-br from-[#080E1B] via-[#0B1325] to-[#070B13] border border-sky-500/30 p-4 sm:p-7 shadow-2xl space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
-            <div className="space-y-1">
+      <main className={embeddedInApp ? 'space-y-6 max-w-7xl mx-auto w-full min-w-0' : 'py-4 sm:py-8 px-3 sm:px-8 space-y-6 max-w-7xl mx-auto w-full min-w-0'}>
+        {/* BARRA DE PILLS PARALELAS: DESCRIPCIÓN RAMAX SERVICES vs ACCEDER INVENTARIO */}
+        <nav
+          aria-label="Vistas de Ramax Services"
+          className="flex flex-wrap items-center justify-between gap-3 w-full min-w-0"
+        >
+          <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-1 rounded-full bg-white/[0.04] border border-white/10 gap-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => switchView('overview')}
+              className={`px-3 sm:px-5 py-2.5 rounded-full text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all min-w-0 truncate ${
+                activeView === 'overview'
+                  ? 'bg-white text-slate-950 shadow'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Ramax Services</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchView('inventory')}
+              className={`px-3 sm:px-5 py-2.5 rounded-full text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all min-w-0 truncate ${
+                activeView === 'inventory'
+                  ? 'bg-gradient-to-r from-sky-500 to-cyan-400 text-slate-950 shadow'
+                  : 'text-sky-300 hover:text-white'
+              }`}
+            >
+              <Package className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Acceder Inventario</span>
+            </button>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-slate-400">
+            <span>{portalStatus?.summary.totalItems || 181} SKUs</span>
+            <span>·</span>
+            <span>{portalStatus?.summary.brands.length || 20} Marcas</span>
+            <span>·</span>
+            <span className="text-emerald-300 font-bold">+35%</span>
+          </div>
+        </nav>
+
+        {/* PÁGINA 1: /ramaxservices — EXPLICACIÓN RAMAX SERVICES, MARCAS Y STACK */}
+        {activeView === 'overview' && (
+          <RamaxAllianceSection
+            embedded
+            onOpenInventoryPage={() => switchView('inventory')}
+          />
+        )}
+
+        {/* PÁGINA 2 PARALELA: /ramaxservices/inventario — PORTAL COMPLETO CON TODO EL ACCESO */}
+        {activeView === 'inventory' && (
+        <section id="inventario-vivo" className="w-full max-w-full min-w-0 overflow-hidden rounded-3xl bg-gradient-to-br from-[#080E1B] via-[#0B1325] to-[#070B13] border border-sky-500/30 p-3.5 sm:p-7 shadow-2xl space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4 min-w-0">
+            <div className="space-y-1 min-w-0">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-[11px] font-bold">
-                <ShieldCheck className="w-3.5 h-3.5" />
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>Portal Seguro Cloudflare</span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-display font-black text-white">
+              <h1 className="text-lg sm:text-2xl font-display font-black text-white">
                 Inventario Ramax Services (+35%)
               </h1>
               <p className="text-xs text-slate-300">
@@ -700,7 +806,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
             </div>
 
             {portalStatus && (
-              <div className="px-3.5 py-2.5 rounded-2xl bg-black/50 border border-white/10 text-xs flex flex-wrap sm:flex-col gap-x-4 gap-y-0.5 shrink-0">
+              <div className="px-3.5 py-2.5 rounded-2xl bg-black/50 border border-white/10 text-xs flex flex-wrap sm:flex-col gap-x-4 gap-y-0.5 shrink-0 max-w-full">
                 <div className="text-emerald-300 font-bold">
                   {portalStatus.summary.availableItems} disponibles ({portalStatus.summary.brands.length} marcas)
                 </div>
@@ -723,25 +829,24 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
             </div>
           )}
 
-          {/* ACCESO SIMPLIFICADO (1 SOLO TURNSTILE COMPARTIDO + BOTÓN CLARO) */}
+          {/* ACCESO SIMPLIFICADO CON PILLS BIEN AJUSTADAS */}
           {!adminSession && !clientSession && (
-            <div className="space-y-4 max-w-2xl">
-              {/* Pestañas simples */}
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-black/50 border border-white/10">
+            <div className="space-y-4 w-full max-w-xl mx-auto min-w-0">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-black/60 border border-white/10 w-full min-w-0">
                 <button
                   type="button"
                   onClick={() => {
                     setGateMode('client');
                     setErrorMsg(null);
                   }}
-                  className={`py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                  className={`py-2.5 px-3 rounded-full text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all min-w-0 ${
                     gateMode === 'client'
                       ? 'bg-sky-500 text-slate-950 shadow'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  <KeyRound className="w-4 h-4 shrink-0" />
-                  <span>Soy Cliente</span>
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Soy Cliente</span>
                 </button>
 
                 <button
@@ -750,18 +855,18 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                     setGateMode('admin');
                     setErrorMsg(null);
                   }}
-                  className={`py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                  className={`py-2.5 px-3 rounded-full text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all min-w-0 ${
                     gateMode === 'admin'
                       ? 'bg-emerald-500 text-slate-950 shadow'
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  <Lock className="w-4 h-4 shrink-0" />
-                  <span>Soy Administrador</span>
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Soy Administrador</span>
                 </button>
               </div>
 
-              {/* PASO 1: UN SOLO TURNSTILE ARRIBA (NO SE REINICIA AL CAMBIAR DE PESTAÑA) */}
+              {/* PASO 1: TURNSTILE CONTENIDO SIN DESBORDAMIENTO */}
               <TurnstileChallenge
                 onTokenChange={handleTurnstileChange}
                 resetSignal={turnstileResetSignal}
@@ -1071,9 +1176,9 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                       key={tab.id}
                       type="button"
                       onClick={() => setAdminSubTab(tab.id as any)}
-                      className={`px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-all ${
+                      className={`px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
                         adminSubTab === tab.id
-                          ? 'bg-sky-500 text-slate-950'
+                          ? 'bg-sky-500 text-slate-950 shadow'
                           : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'
                       }`}
                     >
@@ -1454,9 +1559,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
             </div>
           )}
         </section>
-
-        {/* PRESENTACIÓN INSTITUCIONAL, MARCAS Y STACK DE PROGRAMACIÓN ABAJO (PARA NO ESTORBAR AL ENTRAR) */}
-        <RamaxAllianceSection embedded compact />
+        )}
       </main>
     </div>
   );
