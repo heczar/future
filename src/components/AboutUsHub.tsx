@@ -24,7 +24,6 @@ import {
   buildPublicWhatsappUrl,
 } from '../constants/futuraConfig';
 import { EcosystemSubTab } from './FuturaUnifiedEcosystemHub';
-import RamaxAllianceSection from './RamaxAllianceSection';
 import { cn } from '../lib/utils';
 
 interface AboutUsHubProps {
@@ -256,17 +255,6 @@ export default function AboutUsHub({ onOpenUnifiedHub }: AboutUsHubProps) {
           </div>
         </div>
       </section>
-
-      <RamaxAllianceSection
-        compact
-        embedded
-        onOpenDedicatedPage={() => {
-          if (typeof window !== 'undefined') {
-            window.history.pushState(null, '', '/ramaxservices');
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          }
-        }}
-      />
 
       {/* TRAYECTORIA & GALERÍA REAL */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">

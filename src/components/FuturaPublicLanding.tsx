@@ -24,7 +24,6 @@ import {
   Clock
 } from 'lucide-react';
 import LegalDocumentsModal from './LegalDocumentsModal';
-import RamaxAllianceSection from './RamaxAllianceSection';
 import { FUTURA_CHANNELS } from '../constants/futuraConfig';
 
 interface FuturaPublicLandingProps {
@@ -240,20 +239,6 @@ export default function FuturaPublicLanding({ onOpenAuth }: FuturaPublicLandingP
           </div>
 
           <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-300">
-            <a
-              href="/ramaxservices"
-              onClick={(e) => {
-                e.preventDefault();
-                if (typeof window !== 'undefined') {
-                  window.history.pushState(null, '', '/ramaxservices');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }
-              }}
-              className="text-sky-300 font-black hover:text-white transition-colors flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-400/35"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
-              <span>Alianza C.A. &amp; HP/Epson</span>
-            </a>
             <a 
               href="/soluciones" 
               onClick={(e) => {
@@ -484,16 +469,6 @@ export default function FuturaPublicLanding({ onOpenAuth }: FuturaPublicLandingP
           </div>
         </div>
       </section>
-
-      {/* ── SECCIÓN ALIANZA CORPORATIVA C.A.: INVERSIONES RAMAX SERVICE & HP/EPSON ── */}
-      <RamaxAllianceSection
-        onOpenDedicatedPage={() => {
-          if (typeof window !== 'undefined') {
-            window.history.pushState(null, '', '/ramaxservices');
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          }
-        }}
-      />
 
       {/* ── SECCIÓN 2: CATÁLOGO DE PRODUCTOS REALES (MUESTRAS) ── */}
       <section id="catalogo" className="relative z-10 py-16 px-4 sm:px-8 max-w-7xl mx-auto">

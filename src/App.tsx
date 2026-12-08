@@ -1719,6 +1719,7 @@ function AppContent({ initialTab, isPublicMembershipsView = false, onExitPublicM
                   : activeTab === 'sandbox' ? 'Entorno de Pruebas (Sandbox)'
                   : activeTab === 'biblioteca' || activeTab === 'soluciones' ? 'Biblioteca & Enciclopedia PDF'
                   : activeTab === 'quienes_somos' ? 'Quiénes Somos'
+                  : activeTab === 'ramaxservices' ? 'Ramax Services C.A. · Inventario'
                   : activeTab === 'hackathon' ? 'Hackathon 2026 (4° & 11°)'
                   : activeTab === 'assetguard' ? 'AssetGuard™ SHA'
                   : activeTab === 'brands' ? 'Bóveda de Marcas'
@@ -1882,6 +1883,18 @@ function AppContent({ initialTab, isPublicMembershipsView = false, onExitPublicM
                   }}
                   onBackToStudio={() => setActiveTab('studio')}
                 />
+              </div>
+            )}
+
+            {/* DIVISIÓN INDEPENDIENTE RAMAX SERVICES C.A. */}
+            {activeTab === 'ramaxservices' && (
+              <div className="w-full transition-all duration-150 block opacity-100">
+                <React.Suspense fallback={<TabLoadingFallback />}>
+                  <RamaxServicesPage
+                    embeddedInApp
+                    onBackToApp={() => setActiveTab('studio')}
+                  />
+                </React.Suspense>
               </div>
             )}
 

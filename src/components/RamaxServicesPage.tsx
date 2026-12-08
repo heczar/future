@@ -28,19 +28,22 @@ import { RAMAX_ALLIANCE, buildPublicWhatsappUrl } from '../constants/futuraConfi
 
 interface RamaxServicesPageProps {
   onBackToApp?: () => void;
+  embeddedInApp?: boolean;
 }
 
 interface AdminInventoryItem {
   id: string;
   sku: string;
-  brand: 'HP' | 'Epson' | 'Otro';
+  brand: string;
   category: string;
   model: string;
   specs: string;
   stockQty: number;
   availabilityStatus: 'DISPONIBLE' | 'ULTIMAS_UNIDADES' | 'BAJO_PEDIDO' | 'AGOTADO';
   wholesalePriceUsd: number | null;
-  suggestedPriceUsd: number | null;
+  markupPercent: number;
+  salePriceUsd: number | null;
+  profitUsd: number | null;
   notes?: string;
   updatedAt: string;
 }
@@ -48,12 +51,14 @@ interface AdminInventoryItem {
 interface ClientInventoryItem {
   id: string;
   sku: string;
-  brand: 'HP' | 'Epson' | 'Otro';
+  brand: string;
   category: string;
   model: string;
   specs: string;
   availabilityStatus: 'DISPONIBLE' | 'ULTIMAS_UNIDADES' | 'BAJO_PEDIDO' | 'AGOTADO';
   stockDisplay: string;
+  salePriceUsd?: number;
+  notes?: string;
   updatedAt: string;
 }
 
@@ -64,6 +69,7 @@ interface ClientAccessKeyItem {
   company?: string;
   active: boolean;
   showExactQty: boolean;
+  allowSalePrice: boolean;
   createdBy: string;
   createdAt: string;
   expiresAt?: string | null;
@@ -79,6 +85,7 @@ interface PortalStatusSummary {
     totalItems: number;
     availableItems: number;
     brands: string[];
+    defaultMarkupPercent: number;
     weekLabel: string;
     updatedAt: string;
   };
@@ -124,7 +131,9 @@ function parseWeeklyInventoryText(rawText: string): Array<Record<string, any>> {
 
   const headerNorm = rows[0].map((h) => h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
   const looksLikeHeader = headerNorm.some((h) =>
-    /(sku|codigo|marca|brand|modelo|descripcion|description|stock|cantidad|precio|costo|price|categoria)/.test(h)
+    /(sku|codigo|parte|marca|fabricante|brand|modelo|descripcion|description|stock|cantidad|precio|costo|price|categoria)/.test(
+      h
+    )
   );
 
   const dataRows = looksLikeHeader ? rows.slice(1) : rows;
@@ -134,28 +143,30 @@ function parseWeeklyInventoryText(rawText: string): Array<Record<string, any>> {
     return found >= 0 ? found : -1;
   };
 
-  const idxSku = colIndex(/^(sku|cod|codigo|part|nro_parte)/, 0);
-  const idxBrand = colIndex(/(marca|brand|fabricante)/, 1);
-  const idxCat = colIndex(/(categ|linea|rubro|tipo)/, 2);
-  const idxModel = colIndex(/(modelo|model|descripcion|description|producto|nombre)/, 3);
-  const idxSpecs = colIndex(/(espec|specs|detalle|caracteristica)/, 4);
-  const idxStock = colIndex(/(stock|cant|qty|disponib|existencia)/, 5);
-  const idxWholesale = colIndex(/(mayor|costo|wholesale|distrib|precio_base|precio$)/, 6);
-  const idxSuggested = colIndex(/(sugerido|pvp|retail|cliente|publico)/, 7);
+  // Soporta tanto el formato del mayorista (CATEGORIA, CODIGO, FABRICANTE, DESCRIPCION, STOCK, PRECIO)
+  // como el formato extendido de 8 columnas.
+  const idxCat = colIndex(/(categ|linea|rubro|tipo)/, 0);
+  const idxSku = colIndex(/(sku|cod|codigo|numero de parte|nro_parte|part)/, 1);
+  const idxBrand = colIndex(/(fabricante|marca|brand)/, 2);
+  const idxModel = colIndex(/(descripcion|description|modelo|model|producto|nombre)/, 3);
+  const idxSpecs = colIndex(/(espec|specs|detalle|caracteristica)/, -1);
+  const idxStock = colIndex(/(stock|cant|qty|disponib|existencia)/, 4);
+  const idxWholesale = colIndex(/(nota de entrega|mayor|costo|wholesale|distrib|precio)/, 5);
+  const idxSuggested = colIndex(/(sugerido|pvp|venta|retail|publico)/, -1);
 
   return dataRows
     .map((cells, idx) => {
-      const model = (idxModel >= 0 ? cells[idxModel] : '') || cells[1] || cells[0] || '';
+      const model = (idxModel >= 0 ? cells[idxModel] : '') || cells[3] || cells[1] || '';
       if (!model.trim()) return null;
       return {
         sku: (idxSku >= 0 ? cells[idxSku] : '') || `RMX-${idx + 1}`,
-        brand: (idxBrand >= 0 ? cells[idxBrand] : '') || model,
-        category: (idxCat >= 0 ? cells[idxCat] : '') || 'Impresión & Cómputo',
+        brand: (idxBrand >= 0 ? cells[idxBrand] : '') || 'GENERAL',
+        category: (idxCat >= 0 ? cells[idxCat] : '') || 'Tecnología',
         model,
         specs: idxSpecs >= 0 ? cells[idxSpecs] || '' : '',
         stockQty: idxStock >= 0 ? Number(String(cells[idxStock] || '0').replace(/[^\d]/g, '')) || 0 : 0,
         wholesalePriceUsd: idxWholesale >= 0 ? cells[idxWholesale] : null,
-        suggestedPriceUsd: idxSuggested >= 0 ? cells[idxSuggested] : null,
+        salePriceUsd: idxSuggested >= 0 ? cells[idxSuggested] : null,
       };
     })
     .filter(Boolean) as Array<Record<string, any>>;
@@ -174,7 +185,7 @@ function availabilityBadgeStyle(status: string): string {
   }
 }
 
-export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProps) {
+export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }: RamaxServicesPageProps) {
   const { user, signIn, signInWithEmail, logout } = useAuth();
 
   const [portalStatus, setPortalStatus] = useState<PortalStatusSummary | null>(null);
@@ -182,22 +193,24 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
 
-  // Auth inputs inside admin tab when signed out
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
-  // Client access state
-  const [clientKeyInput, setClientKeyInput] = useState('');
+  const [clientKeyInput, setClientKeyInput] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    return (params.get('codigo') || params.get('code') || '').trim();
+  });
   const [clientSession, setClientSession] = useState<{
     clientLabel: string;
     company?: string;
     keyCode: string;
+    allowSalePrice: boolean;
     weekLabel: string;
     updatedAt: string;
     items: ClientInventoryItem[];
   } | null>(null);
 
-  // Admin session state
   const [adminSession, setAdminSession] = useState<{
     role: 'owner' | 'admin';
     email: string;
@@ -205,6 +218,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
     storageMode: string;
     hasFirebaseAdmin: boolean;
     ramaxSessionToken: string;
+    defaultMarkupPercent: number;
     weekLabel: string;
     updatedAt: string;
     updatedBy: string;
@@ -217,28 +231,27 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [brandFilter, setBrandFilter] = useState<'ALL' | 'HP' | 'Epson' | 'Otro'>('ALL');
+  const [brandFilter, setBrandFilter] = useState<string>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [adminSubTab, setAdminSubTab] = useState<'inventory' | 'upload' | 'keys' | 'admins'>('inventory');
 
-  // Weekly Excel/CSV upload state
   const [weekLabelInput, setWeekLabelInput] = useState(() => {
     const d = new Date();
-    return `Semana ${d.toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+    return `Semana ${d.toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' })} (+35%)`;
   });
+  const [importMarkupPercent, setImportMarkupPercent] = useState('35');
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('replace');
   const [rawImportText, setRawImportText] = useState('');
 
-  // Client Key creator state
   const [newKeyClientName, setNewKeyClientName] = useState('');
   const [newKeyCompany, setNewKeyCompany] = useState('');
   const [newKeyCustomCode, setNewKeyCustomCode] = useState('');
   const [newKeyExpiresDays, setNewKeyExpiresDays] = useState('30');
   const [newKeyShowExactQty, setNewKeyShowExactQty] = useState(false);
+  const [newKeyAllowSalePrice, setNewKeyAllowSalePrice] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Admin email creator state
   const [newAdminEmail, setNewAdminEmail] = useState('');
 
   const refreshStatus = useCallback(async () => {
@@ -301,10 +314,13 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
         clientLabel: data.clientLabel,
         company: data.company,
         keyCode: data.keyCode,
+        allowSalePrice: Boolean(data.allowSalePrice),
         weekLabel: data.weekLabel,
         updatedAt: data.updatedAt,
         items: data.items || [],
       });
+      setBrandFilter('ALL');
+      setCategoryFilter('ALL');
       setSuccessMsg(`Acceso verificado para ${data.clientLabel}. Vista de disponibilidad en tiempo real activa.`);
       resetTurnstile();
     } catch {
@@ -350,6 +366,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
         storageMode: data.storageMode,
         hasFirebaseAdmin: Boolean(data.hasFirebaseAdmin),
         ramaxSessionToken: data.ramaxSessionToken,
+        defaultMarkupPercent: data.defaultMarkupPercent ?? 35,
         weekLabel: data.weekLabel,
         updatedAt: data.updatedAt,
         updatedBy: data.updatedBy,
@@ -357,7 +374,9 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
         clientKeys: data.clientKeys || [],
         adminEmails: data.adminEmails || [],
       });
-      setSuccessMsg(`Sesión administrativa verificada (${data.email}). Precios en tiempo real desbloqueados.`);
+      setBrandFilter('ALL');
+      setCategoryFilter('ALL');
+      setSuccessMsg(`Sesión administrativa verificada (${data.email}). Costos, margen +35% y gestión activos.`);
       resetTurnstile();
     } catch {
       setErrorMsg('Error de conexión validando acceso administrativo.');
@@ -400,6 +419,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
         },
         body: JSON.stringify({
           mode: importMode,
+          markupPercent: Number(importMarkupPercent) || 35,
           weekLabel: weekLabelInput.trim(),
           items: parsedPreviewRows,
         }),
@@ -414,6 +434,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
           ? {
               ...prev,
               storageMode: data.storageMode,
+              defaultMarkupPercent: data.defaultMarkupPercent ?? 35,
               weekLabel: data.weekLabel,
               updatedAt: data.updatedAt,
               updatedBy: data.updatedBy,
@@ -423,7 +444,9 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
       );
       setRawImportText('');
       setAdminSubTab('inventory');
-      setSuccessMsg(`Inventario actualizado (${data.items?.length || 0} productos publicados en tiempo real).`);
+      setSuccessMsg(
+        `Inventario actualizado (${data.items?.length || 0} productos con +${data.defaultMarkupPercent ?? 35}% de ganancia).`
+      );
       refreshStatus();
     } catch {
       setErrorMsg('Error guardando inventario semanal.');
@@ -507,7 +530,8 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
   };
 
   const copyClientInvite = async (k: ClientAccessKeyItem) => {
-    const inviteText = `Hola ${k.clientName} 👋 Te compartimos tu acceso verificado al stock en tiempo real HP y Epson de FUTURA × Inversiones Ramax Service, C.A.:\n\n🔗 Enlace: https://futura.com.ve/ramaxservices#inventario-vivo\n🔑 Clave de Cliente: ${k.code}\n\nEntra en la pestaña "Acceso Clientes", completa la verificación de Cloudflare e ingresa tu clave para consultar disponibilidad inmediata.`;
+    const directLink = `https://futura.com.ve/ramaxservices?codigo=${encodeURIComponent(k.code)}#inventario-vivo`;
+    const inviteText = `Hola ${k.clientName} 👋 Te compartimos tu acceso encriptado exclusivo al catálogo e inventario actualizado de Inversiones Ramax Service, C.A.:\n\n🔗 Enlace directo: ${directLink}\n🔐 Código Encriptado: ${k.code}\n\nSolo completa la verificación de Cloudflare en la pestaña "Acceso Clientes" para consultar disponibilidad y precios vigentes.`;
     try {
       await navigator.clipboard.writeText(inviteText);
       setCopiedId(k.id);
@@ -518,83 +542,96 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
   };
 
   const activeItems = adminSession ? adminSession.items : clientSession ? clientSession.items : [];
+
+  const availableBrands = useMemo(
+    () => Array.from(new Set(activeItems.map((it) => it.brand))).sort(),
+    [activeItems]
+  );
+
+  const availableCategories = useMemo(
+    () => Array.from(new Set(activeItems.map((it) => it.category))).sort(),
+    [activeItems]
+  );
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return activeItems.filter((item) => {
       if (brandFilter !== 'ALL' && item.brand !== brandFilter) return false;
+      if (categoryFilter !== 'ALL' && item.category !== categoryFilter) return false;
       if (!q) return true;
       return (
         item.sku.toLowerCase().includes(q) ||
+        item.brand.toLowerCase().includes(q) ||
         item.model.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
         item.specs.toLowerCase().includes(q)
       );
     });
-  }, [activeItems, brandFilter, searchQuery]);
+  }, [activeItems, brandFilter, categoryFilter, searchQuery]);
 
   return (
-    <div className="min-h-screen bg-[#050811] text-slate-100 font-sans selection:bg-sky-500/30">
-      {/* Barra superior */}
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#050811]/90 border-b border-white/10 px-4 sm:px-8 py-3.5">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            {onBackToApp && (
-              <button
-                type="button"
-                onClick={onBackToApp}
-                className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>FUTURA</span>
-              </button>
-            )}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-white p-1 border border-sky-400/40 shrink-0">
-                <img
-                  src={RAMAX_ALLIANCE.logoUrl}
-                  alt={RAMAX_ALLIANCE.tradeBrand}
-                  className="w-full h-full object-contain block rounded-lg"
-                />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-black tracking-wide text-white truncate">
-                  FUTURA × {RAMAX_ALLIANCE.tradeBrand}
+    <div className={embeddedInApp ? 'text-slate-100 font-sans space-y-8 pb-12' : 'min-h-screen bg-[#050811] text-slate-100 font-sans selection:bg-sky-500/30'}>
+      {!embeddedInApp && (
+        <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#050811]/90 border-b border-white/10 px-4 sm:px-8 py-3.5">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {onBackToApp && (
+                <button
+                  type="button"
+                  onClick={onBackToApp}
+                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>FUTURA</span>
+                </button>
+              )}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-white p-1 border border-sky-400/40 shrink-0">
+                  <img
+                    src={RAMAX_ALLIANCE.logoUrl}
+                    alt={RAMAX_ALLIANCE.tradeBrand}
+                    className="w-full h-full object-contain block rounded-lg"
+                  />
                 </div>
-                <div className="text-[10px] font-mono text-sky-400 truncate">
-                  {RAMAX_ALLIANCE.companyName} · futura.com.ve/ramaxservices
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-black tracking-wide text-white truncate">
+                    {RAMAX_ALLIANCE.tradeBrand} · {RAMAX_ALLIANCE.companyName}
+                  </div>
+                  <div className="text-[10px] font-mono text-sky-400 truncate">
+                    División Corporativa C.A. &amp; Canal Mayorista · futura.com.ve/ramaxservices
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href="#inventario-vivo"
-              className="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-300 text-xs font-mono font-bold inline-flex items-center gap-1.5"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>Portal Inventario HP/Epson</span>
-            </a>
-            <a
-              href={buildPublicWhatsappUrl(
-                'Hola FUTURA × Inversiones Ramax Service C.A. 👋 Quiero cotizar un proyecto integral / stock HP & Epson.'
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black inline-flex items-center gap-1.5"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>Cotizar C.A.</span>
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="#inventario-vivo"
+                className="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-300 text-xs font-mono font-bold inline-flex items-center gap-1.5"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Portal Inventario en Vivo</span>
+              </a>
+              <a
+                href={buildPublicWhatsappUrl(
+                  'Hola Inversiones Ramax Service C.A. × FUTURA 👋 Quiero cotizar un proyecto C.A. / inventario tecnológico.'
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black inline-flex items-center gap-1.5"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Cotizar C.A.</span>
+              </a>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
-      <main className="py-8 sm:py-10 px-4 sm:px-8 space-y-10 max-w-7xl mx-auto">
-        {/* Sección explicativa de la Sociedad Raíz y Modelo Integrado */}
+      <main className={embeddedInApp ? 'space-y-8 max-w-7xl mx-auto' : 'py-8 sm:py-10 px-4 sm:px-8 space-y-10 max-w-7xl mx-auto'}>
         <RamaxAllianceSection embedded />
 
-        {/* Portal Seguro de Inventario HP & Epson en Tiempo Real */}
+        {/* Portal Seguro de Inventario en Tiempo Real */}
         <section id="inventario-vivo" className="space-y-6">
           <div className="rounded-3xl bg-gradient-to-br from-[#080E1B] via-[#0B1325] to-[#070B13] border border-sky-500/30 p-5 sm:p-8 shadow-2xl space-y-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-5">
@@ -604,24 +641,28 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                   <span>Acceso Protegido con Cloudflare Turnstile</span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-display font-black text-white">
-                  Portal de Inventario Mayorista HP &amp; Epson en Tiempo Real
+                  Inventario Mayorista Tecnológico en Tiempo Real (+35%)
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                  Consulta semanal del canal directo HP &amp; Epson. Los <strong>administradores autorizados</strong> acceden a precios mayoristas, carga semanal del Excel y generación de claves; los <strong>clientes con clave</strong> ven exclusivamente disponibilidad de stock en tiempo real.
+                  Catálogo verificado con especificaciones técnicas detalladas (HP, Epson, Hikvision, ADATA, Poly, CDP, APC, Linksys, Maxell y más). Los <strong>administradores</strong> ven costos mayoristas, margen +35% y precio de venta; los <strong>clientes con clave</strong> ven disponibilidad inmediata.
                 </p>
               </div>
 
               {portalStatus && (
                 <div className="p-3.5 rounded-2xl bg-black/50 border border-white/10 text-xs font-mono space-y-1 shrink-0">
                   <div className="text-slate-400">
-                    Actualización:{' '}
+                    Corte:{' '}
                     <span className="text-sky-300 font-bold">{portalStatus.summary.weekLabel}</span>
                   </div>
                   <div className="text-slate-400">
-                    SKUs en catálogo:{' '}
+                    Catálogo:{' '}
                     <span className="text-emerald-300 font-bold">
-                      {portalStatus.summary.availableItems} disponibles / {portalStatus.summary.totalItems} total
+                      {portalStatus.summary.availableItems} disponibles / {portalStatus.summary.totalItems} SKUs
                     </span>
+                  </div>
+                  <div className="text-slate-400">
+                    Marcas:{' '}
+                    <span className="text-white font-bold">{portalStatus.summary.brands.length} fabricantes</span>
                   </div>
                 </div>
               )}
@@ -641,7 +682,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
               </div>
             )}
 
-            {/* Gate cuando todavía no hay sesión desbloqueada */}
+            {/* Gate */}
             {!adminSession && !clientSession && (
               <div className="space-y-6">
                 <div className="flex flex-wrap gap-2">
@@ -658,7 +699,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                     }`}
                   >
                     <KeyRound className="w-4 h-4" />
-                    <span>Acceso Clientes (Solo Disponibilidad)</span>
+                      <span>Acceso Clientes (Código Encriptado)</span>
                   </button>
 
                   <button
@@ -674,7 +715,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                     }`}
                   >
                     <Lock className="w-4 h-4" />
-                    <span>Administradores &amp; Dueño (Precios + Claves)</span>
+                    <span>Administradores &amp; Dueño (Costos +35% + Claves)</span>
                   </button>
                 </div>
 
@@ -683,18 +724,18 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                     <div className="lg:col-span-7 p-5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-4">
                       <div>
                         <label htmlFor="ramax-client-key" className="block text-xs font-mono font-bold uppercase text-sky-300 mb-2">
-                          Clave de Acceso de Cliente
+                          Código Encriptado de Cliente
                         </label>
                         <input
                           id="ramax-client-key"
                           type="text"
                           value={clientKeyInput}
-                          onChange={(e) => setClientKeyInput(e.target.value.toUpperCase())}
-                          placeholder="Ej. RMX-A4F9-21C0"
-                          className="w-full px-4 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-sky-400 outline-none text-sm font-mono tracking-wider text-white uppercase"
+                          onChange={(e) => setClientKeyInput(e.target.value.trim())}
+                          placeholder="Pega aquí tu código RMX1.xxxxxx o tu enlace asignado"
+                          className="w-full px-4 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-sky-400 outline-none text-xs sm:text-sm font-mono text-white"
                         />
                         <p className="text-[11px] text-slate-400 mt-1.5">
-                          ¿No tienes clave todavía? Solicítala por WhatsApp a nuestro equipo comercial de Inversiones Ramax Service, C.A.
+                          ¿No tienes código encriptado? Solicítalo por WhatsApp a un administrador autorizado de Inversiones Ramax Service, C.A.
                         </p>
                       </div>
 
@@ -704,7 +745,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                         className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Unlock className="w-4 h-4" />
-                        <span>{loading ? 'Verificando...' : 'Consultar Disponibilidad HP & Epson'}</span>
+                        <span>{loading ? 'Verificando...' : 'Desbloquear Inventario en Vivo'}</span>
                       </button>
                     </div>
 
@@ -743,13 +784,13 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                             className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
                           >
                             <ShieldCheck className="w-4 h-4" />
-                            <span>{loading ? 'Validando acceso...' : 'Desbloquear Precios Mayoristas & Gestión'}</span>
+                            <span>{loading ? 'Validando acceso...' : 'Desbloquear Precios (+35%) & Gestión'}</span>
                           </button>
                         </div>
                       ) : (
                         <div className="space-y-4">
                           <p className="text-xs text-slate-300">
-                            Inicia sesión con tu correo autorizado de administrador/dueño y completa Cloudflare Turnstile para ver precios en tiempo real, subir el Excel semanal y crear claves de clientes.
+                            Inicia sesión con tu correo autorizado de administrador/dueño y completa Cloudflare Turnstile para ver costos, precios con +35% de ganancia y gestionar claves de clientes.
                           </p>
 
                           <button
@@ -799,7 +840,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
               </div>
             )}
 
-            {/* VISTA CLIENTE (Solo Disponibilidad — Cero Precios Mayoristas) */}
+            {/* VISTA CLIENTE */}
             {clientSession && !adminSession && (
               <div className="space-y-5">
                 <div className="p-4 rounded-2xl bg-sky-950/30 border border-sky-400/30 flex flex-wrap items-center justify-between gap-3">
@@ -824,57 +865,62 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                   </button>
                 </div>
 
-                {/* Filtros */}
-                <div className="flex flex-col sm:flex-row gap-3 justify-between">
-                  <div className="relative flex-1 max-w-md">
+                {/* Buscador y Filtros */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                  <div className="md:col-span-6 relative">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Buscar por modelo, SKU o categoría..."
+                      placeholder="Buscar por modelo, SKU, especificaciones o fabricante..."
                       className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
                     />
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(['ALL', 'HP', 'Epson', 'Otro'] as const).map((b) => (
-                      <button
-                        key={b}
-                        type="button"
-                        onClick={() => setBrandFilter(b)}
-                        className={`px-3 py-2 rounded-xl text-xs font-mono font-bold cursor-pointer ${
-                          brandFilter === b
-                            ? 'bg-sky-500 text-slate-950'
-                            : 'bg-white/5 text-slate-300 border border-white/10'
-                        }`}
-                      >
-                        {b === 'ALL' ? 'Todas las marcas' : b}
-                      </button>
-                    ))}
+                  <div className="md:col-span-3">
+                    <select
+                      value={brandFilter}
+                      onChange={(e) => setBrandFilter(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
+                    >
+                      <option value="ALL">Todas las marcas ({availableBrands.length})</option>
+                      {availableBrands.map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
                   </div>
+                  <div className="md:col-span-3">
+                    <select
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
+                    >
+                      <option value="ALL">Todas las categorías ({availableCategories.length})</option>
+                      {availableCategories.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="text-[11px] font-mono text-slate-400">
+                  Mostrando <strong className="text-white">{filteredItems.length}</strong> de {clientSession.items.length} productos
                 </div>
 
                 {filteredItems.length === 0 ? (
                   <div className="p-8 rounded-2xl bg-black/40 border border-white/10 text-center space-y-2">
                     <Package className="w-8 h-8 text-sky-400 mx-auto" />
-                    <div className="text-sm font-bold text-white">
-                      {clientSession.items.length === 0
-                        ? 'Inventario semanal HP & Epson en proceso de carga inicial'
-                        : 'No hay coincidencias para ese filtro'}
-                    </div>
-                    <p className="text-xs text-slate-400">
-                      Cuando administración publique la lista semanal del mayorista, aparecerá aquí en tiempo real.
-                    </p>
+                    <div className="text-sm font-bold text-white">No hay coincidencias para ese filtro</div>
                   </div>
                 ) : (
                   <div className="overflow-x-auto rounded-2xl border border-white/10 bg-black/40">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-white/10 bg-white/[0.03] text-slate-300 font-mono uppercase text-[11px]">
-                          <th scope="col" className="p-3.5">Marca</th>
+                          <th scope="col" className="p-3.5">Marca / Cat.</th>
                           <th scope="col" className="p-3.5">SKU</th>
-                          <th scope="col" className="p-3.5">Modelo &amp; Especificaciones</th>
-                          <th scope="col" className="p-3.5">Categoría</th>
+                          <th scope="col" className="p-3.5">Producto &amp; Especificaciones Técnicas</th>
+                          {clientSession.allowSalePrice && <th scope="col" className="p-3.5">Precio USD</th>}
                           <th scope="col" className="p-3.5">Disponibilidad</th>
                           <th scope="col" className="p-3.5">Cotizar</th>
                         </tr>
@@ -882,14 +928,26 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                       <tbody className="divide-y divide-white/5">
                         {(filteredItems as ClientInventoryItem[]).map((item) => (
                           <tr key={item.id} className="hover:bg-white/[0.02]">
-                            <td className="p-3.5 font-mono font-bold text-sky-300">{item.brand}</td>
-                            <td className="p-3.5 font-mono text-slate-400">{item.sku}</td>
-                            <td className="p-3.5">
-                              <div className="font-bold text-white">{item.model}</div>
-                              {item.specs && <div className="text-[11px] text-slate-400 mt-0.5">{item.specs}</div>}
+                            <td className="p-3.5 align-top">
+                              <div className="font-mono font-bold text-sky-300">{item.brand}</div>
+                              <div className="text-[10px] text-slate-400">{item.category}</div>
                             </td>
-                            <td className="p-3.5 text-slate-300">{item.category}</td>
-                            <td className="p-3.5">
+                            <td className="p-3.5 font-mono text-slate-400 align-top whitespace-nowrap">{item.sku}</td>
+                            <td className="p-3.5 align-top min-w-[260px]">
+                              <div className="font-bold text-white">{item.model}</div>
+                              {item.specs && <div className="text-[11px] text-slate-300 mt-1 leading-relaxed">{item.specs}</div>}
+                              {item.notes && (
+                                <div className="inline-block mt-1.5 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">
+                                  {item.notes}
+                                </div>
+                              )}
+                            </td>
+                            {clientSession.allowSalePrice && (
+                              <td className="p-3.5 font-mono font-bold text-emerald-300 align-top whitespace-nowrap">
+                                {typeof item.salePriceUsd === 'number' ? `$${item.salePriceUsd.toFixed(2)}` : 'Obsequio / Cons.'}
+                              </td>
+                            )}
+                            <td className="p-3.5 align-top whitespace-nowrap">
                               <span
                                 className={`inline-flex px-2.5 py-1 rounded-full border text-[10px] font-mono font-bold ${availabilityBadgeStyle(
                                   item.availabilityStatus
@@ -898,14 +956,14 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                                 {item.stockDisplay}
                               </span>
                             </td>
-                            <td className="p-3.5">
+                            <td className="p-3.5 align-top">
                               <a
                                 href={buildPublicWhatsappUrl(
-                                  `Hola RMax Services × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización para: ${item.brand} ${item.model} (SKU: ${item.sku}).`
+                                  `Hola Inversiones Ramax Service C.A. × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización para: ${item.brand} — ${item.model} (SKU: ${item.sku}).`
                                 )}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 font-bold"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 font-bold whitespace-nowrap"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
                                 <span>Cotizar</span>
@@ -920,7 +978,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
               </div>
             )}
 
-            {/* VISTA ADMINISTRADORES Y DUEÑO (Precios Reales + Carga Excel + Claves de Clientes) */}
+            {/* VISTA ADMINISTRADORES Y DUEÑO */}
             {adminSession && (
               <div className="space-y-6">
                 <div className="p-4 rounded-2xl bg-emerald-950/25 border border-emerald-400/30 flex flex-wrap items-center justify-between gap-3">
@@ -930,6 +988,9 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                         {adminSession.isOwner ? 'DUEÑO PRINCIPAL' : 'ADMINISTRADOR'}
                       </span>
                       <span className="font-mono text-white font-bold">{adminSession.email}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300">
+                        Margen activo: +{adminSession.defaultMarkupPercent}%
+                      </span>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
                           adminSession.storageMode === 'firestore'
@@ -939,12 +1000,12 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                       >
                         {adminSession.storageMode === 'firestore'
                           ? 'Persistencia Firestore Activa'
-                          : 'Almacenamiento temporal (/tmp — verifica FIREBASE_ADMIN_* en Vercel)'}
+                          : 'Modo Catálogo Base + /tmp (configura FIREBASE_ADMIN_* en Vercel para guardar ediciones entre reinicios)'}
                       </span>
                     </div>
                     <div className="text-slate-300">
                       Corte actual: <strong>{adminSession.weekLabel}</strong>
-                      {adminSession.updatedAt && ` · Actualizado por ${adminSession.updatedBy}`}
+                      {adminSession.updatedBy && ` · ${adminSession.updatedBy}`}
                     </div>
                   </div>
 
@@ -960,11 +1021,10 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                   </button>
                 </div>
 
-                {/* Pestañas internas Admin */}
                 <div className="flex flex-wrap gap-2">
                   {[
-                    { id: 'inventory', label: `Precios & Stock (${adminSession.items.length})`, icon: Package },
-                    { id: 'upload', label: 'Subir Inventario Semanal (Excel/CSV)', icon: FileSpreadsheet },
+                    { id: 'inventory', label: `Costos & Venta +${adminSession.defaultMarkupPercent}% (${adminSession.items.length})`, icon: Package },
+                    { id: 'upload', label: 'Actualizar Excel Semanal', icon: FileSpreadsheet },
                     { id: 'keys', label: `Claves de Clientes (${adminSession.clientKeys.length})`, icon: KeyRound },
                     ...(adminSession.isOwner
                       ? [{ id: 'admins', label: `Administradores (${adminSession.adminEmails.length})`, icon: Users }]
@@ -989,110 +1049,132 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                   })}
                 </div>
 
-                {/* TAB 1: TABLA CON PRECIOS EN TIEMPO REAL */}
+                {/* TAB 1: TABLA ADMIN CON COSTO + GANANCIA +35% + VENTA */}
                 {adminSubTab === 'inventory' && (
                   <div className="space-y-4">
-                    <div className="flex flex-col sm:flex-row gap-3 justify-between">
-                      <div className="relative flex-1 max-w-md">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                      <div className="md:col-span-6 relative">
                         <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Buscar SKU, modelo, marca..."
+                          placeholder="Buscar SKU, modelo, marca o especificación..."
                           className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
                         />
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(['ALL', 'HP', 'Epson', 'Otro'] as const).map((b) => (
-                          <button
-                            key={b}
-                            type="button"
-                            onClick={() => setBrandFilter(b)}
-                            className={`px-3 py-2 rounded-xl text-xs font-mono font-bold cursor-pointer ${
-                              brandFilter === b
-                                ? 'bg-emerald-500 text-slate-950'
-                                : 'bg-white/5 text-slate-300 border border-white/10'
-                            }`}
-                          >
-                            {b === 'ALL' ? 'Todos' : b}
-                          </button>
-                        ))}
+                      <div className="md:col-span-3">
+                        <select
+                          value={brandFilter}
+                          onChange={(e) => setBrandFilter(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
+                        >
+                          <option value="ALL">Todas las marcas ({availableBrands.length})</option>
+                          {availableBrands.map((b) => (
+                            <option key={b} value={b}>{b}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="md:col-span-3">
+                        <select
+                          value={categoryFilter}
+                          onChange={(e) => setCategoryFilter(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
+                        >
+                          <option value="ALL">Todas las categorías ({availableCategories.length})</option>
+                          {availableCategories.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
                       </div>
                     </div>
 
-                    {filteredItems.length === 0 ? (
-                      <div className="p-8 rounded-2xl bg-black/40 border border-white/10 text-center space-y-3">
-                        <FileSpreadsheet className="w-9 h-9 text-sky-400 mx-auto" />
-                        <div className="text-sm font-bold text-white">
-                          Aún no has cargado el Excel semanal de HP &amp; Epson
-                        </div>
-                        <p className="text-xs text-slate-400 max-w-lg mx-auto">
-                          Ve a la pestaña <strong>&quot;Subir Inventario Semanal (Excel/CSV)&quot;</strong>, pega las filas directo desde Excel o importa el CSV para activar precios y disponibilidad en vivo.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto rounded-2xl border border-white/10 bg-black/40">
-                        <table className="w-full text-left border-collapse text-xs">
-                          <thead>
-                            <tr className="border-b border-white/10 bg-white/[0.03] text-slate-300 font-mono uppercase text-[11px]">
-                              <th scope="col" className="p-3.5">Marca</th>
-                              <th scope="col" className="p-3.5">SKU</th>
-                              <th scope="col" className="p-3.5">Modelo</th>
-                              <th scope="col" className="p-3.5">Stock</th>
-                              <th scope="col" className="p-3.5">Mayorista USD</th>
-                              <th scope="col" className="p-3.5">Sugerido Cliente USD</th>
-                              <th scope="col" className="p-3.5">Estado</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-white/5">
-                            {(filteredItems as AdminInventoryItem[]).map((item) => (
-                              <tr key={item.id} className="hover:bg-white/[0.02]">
-                                <td className="p-3.5 font-mono font-bold text-sky-300">{item.brand}</td>
-                                <td className="p-3.5 font-mono text-slate-400">{item.sku}</td>
-                                <td className="p-3.5">
-                                  <div className="font-bold text-white">{item.model}</div>
-                                  <div className="text-[11px] text-slate-400">
-                                    {item.category}
-                                    {item.specs ? ` · ${item.specs}` : ''}
+                    <div className="text-[11px] font-mono text-slate-400">
+                      Mostrando <strong className="text-white">{filteredItems.length}</strong> de {adminSession.items.length} productos · Nota: Precio Venta = Costo Mayorista + {adminSession.defaultMarkupPercent}% de ganancia
+                    </div>
+
+                    <div className="overflow-x-auto rounded-2xl border border-white/10 bg-black/40">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-white/10 bg-white/[0.03] text-slate-300 font-mono uppercase text-[11px]">
+                            <th scope="col" className="p-3.5">Marca / Cat.</th>
+                            <th scope="col" className="p-3.5">SKU</th>
+                            <th scope="col" className="p-3.5">Producto &amp; Especificaciones Técnicas</th>
+                            <th scope="col" className="p-3.5">Stock</th>
+                            <th scope="col" className="p-3.5">Costo Mayor USD</th>
+                            <th scope="col" className="p-3.5">Ganancia (+{adminSession.defaultMarkupPercent}%)</th>
+                            <th scope="col" className="p-3.5">Venta Final USD</th>
+                            <th scope="col" className="p-3.5">Estado</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {(filteredItems as AdminInventoryItem[]).map((item) => (
+                            <tr key={item.id} className="hover:bg-white/[0.02]">
+                              <td className="p-3.5 align-top">
+                                <div className="font-mono font-bold text-sky-300">{item.brand}</div>
+                                <div className="text-[10px] text-slate-400">{item.category}</div>
+                              </td>
+                              <td className="p-3.5 font-mono text-slate-400 align-top whitespace-nowrap">{item.sku}</td>
+                              <td className="p-3.5 align-top min-w-[260px]">
+                                <div className="font-bold text-white">{item.model}</div>
+                                {item.specs && (
+                                  <div className="text-[11px] text-slate-300 mt-1 leading-relaxed">{item.specs}</div>
+                                )}
+                                {item.notes && (
+                                  <div className="inline-block mt-1.5 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">
+                                    {item.notes}
                                   </div>
-                                </td>
-                                <td className="p-3.5 font-mono font-bold text-white">{item.stockQty}</td>
-                                <td className="p-3.5 font-mono font-bold text-emerald-300">
-                                  {item.wholesalePriceUsd !== null ? `$${item.wholesalePriceUsd.toFixed(2)}` : '—'}
-                                </td>
-                                <td className="p-3.5 font-mono text-amber-300">
-                                  {item.suggestedPriceUsd !== null ? `$${item.suggestedPriceUsd.toFixed(2)}` : '—'}
-                                </td>
-                                <td className="p-3.5">
-                                  <span
-                                    className={`inline-flex px-2.5 py-1 rounded-full border text-[10px] font-mono font-bold ${availabilityBadgeStyle(
-                                      item.availabilityStatus
-                                    )}`}
-                                  >
-                                    {item.availabilityStatus}
-                                  </span>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                                )}
+                              </td>
+                              <td className="p-3.5 font-mono font-bold text-white align-top">{item.stockQty}</td>
+                              <td className="p-3.5 font-mono text-slate-300 align-top whitespace-nowrap">
+                                {item.wholesalePriceUsd !== null ? `$${item.wholesalePriceUsd.toFixed(2)}` : 'Obsequio'}
+                              </td>
+                              <td className="p-3.5 font-mono text-amber-300 align-top whitespace-nowrap">
+                                {item.profitUsd !== null ? `+$${item.profitUsd.toFixed(2)}` : '—'}
+                              </td>
+                              <td className="p-3.5 font-mono font-black text-emerald-300 align-top whitespace-nowrap">
+                                {item.salePriceUsd !== null ? `$${item.salePriceUsd.toFixed(2)}` : 'Obsequio'}
+                              </td>
+                              <td className="p-3.5 align-top whitespace-nowrap">
+                                <span
+                                  className={`inline-flex px-2.5 py-1 rounded-full border text-[10px] font-mono font-bold ${availabilityBadgeStyle(
+                                    item.availabilityStatus
+                                  )}`}
+                                >
+                                  {item.availabilityStatus}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
 
                 {/* TAB 2: CARGA SEMANAL EXCEL / CSV */}
                 {adminSubTab === 'upload' && (
                   <div className="space-y-4 p-5 rounded-2xl bg-black/40 border border-white/10">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                       <div>
-                        <label className="block text-xs font-mono text-slate-300 mb-1.5">Etiqueta de Semana / Corte</label>
+                        <label className="block text-xs font-mono text-slate-300 mb-1.5">Etiqueta de Corte</label>
                         <input
                           type="text"
                           value={weekLabelInput}
                           onChange={(e) => setWeekLabelInput(e.target.value)}
                           className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-mono text-slate-300 mb-1.5">% Ganancia Automática</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="300"
+                          value={importMarkupPercent}
+                          onChange={(e) => setImportMarkupPercent(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs font-mono text-emerald-300"
                         />
                       </div>
                       <div>
@@ -1107,7 +1189,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-mono text-slate-300 mb-1.5">Subir archivo CSV</label>
+                        <label className="block text-xs font-mono text-slate-300 mb-1.5">Subir archivo CSV / TSV</label>
                         <label className="w-full px-3.5 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-xs font-bold text-sky-300 inline-flex items-center justify-center gap-2 cursor-pointer">
                           <Upload className="w-4 h-4" />
                           <span>Seleccionar .CSV / .TSV</span>
@@ -1118,20 +1200,20 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
 
                     <div>
                       <label className="block text-xs font-mono text-slate-300 mb-1.5">
-                        O copia en Excel y pega aquí directo (columnas: SKU, Marca, Categoría, Modelo, Especificaciones, Stock, Precio Mayor USD, Precio Sugerido USD)
+                        Copia y pega desde el Excel semanal del mayorista (CATEGORIA · CÓDIGO · FABRICANTE · DESCRIPCIÓN · STOCK · PRECIO NOTA DE ENTREGA); el sistema suma automáticamente +{importMarkupPercent || 35}% al costo:
                       </label>
                       <textarea
                         rows={7}
                         value={rawImportText}
                         onChange={(e) => setRawImportText(e.target.value)}
-                        placeholder={`SKU\tMarca\tCategoria\tModelo\tEspecificaciones\tStock\tPrecio Mayor\tPrecio Sugerido\n499Q7A\tHP\tImpresoras\tHP Smart Tank 580\tMultifuncional WiFi Tanque de Tinta\t12\t185.00\t230.00`}
+                        placeholder={`CATEGORIA\tCODIGO\tFABRICANTE\tDESCRIPCION\tSTOCK\tPRECIO $ NOTA DE ENTREGA\nIMPRESORA\tHPC-4SB24A-AKY\tHP\tHP Smart Tank 530\t135\t218.93`}
                         className="w-full p-3.5 rounded-xl bg-black/70 border border-white/15 text-xs font-mono text-slate-200 outline-none focus:border-sky-400"
                       />
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="text-xs font-mono text-sky-300">
-                        Filas válidas detectadas: <strong>{parsedPreviewRows.length}</strong>
+                        Filas válidas detectadas: <strong>{parsedPreviewRows.length}</strong> (se calculará Venta = Costo + {importMarkupPercent || 35}%)
                       </span>
                       <button
                         type="button"
@@ -1151,7 +1233,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                   <div className="space-y-5">
                     <div className="p-5 rounded-2xl bg-black/40 border border-white/10 space-y-4">
                       <div className="text-xs font-mono font-bold uppercase text-sky-300">
-                        Generar Nueva Clave de Cliente (Solo Disponibilidad — Oculta Precios Mayoristas)
+                        Generar Código Encriptado AES-256 para Cliente Específico (Inventario con +35% Agregado)
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                         <input
@@ -1172,7 +1254,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                           type="text"
                           value={newKeyCustomCode}
                           onChange={(e) => setNewKeyCustomCode(e.target.value.toUpperCase())}
-                          placeholder="Código personalizado (opc.)"
+                          placeholder="Alias manual (dejar vacío = Encriptado)"
                           className="px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs font-mono text-white uppercase"
                         />
                         <input
@@ -1194,23 +1276,35 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                               customCode: newKeyCustomCode,
                               expiresDays: Number(newKeyExpiresDays) || 0,
                               showExactQty: newKeyShowExactQty,
+                              allowSalePrice: newKeyAllowSalePrice,
                             })
                           }
                           className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-black text-xs uppercase inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Plus className="w-4 h-4" />
-                          <span>Crear Clave</span>
+                          <span>Generar Código Encriptado</span>
                         </button>
                       </div>
 
-                      <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={newKeyShowExactQty}
-                          onChange={(e) => setNewKeyShowExactQty(e.target.checked)}
-                        />
-                        <span>Mostrar cantidad exacta de unidades en stock (por defecto muestra solo Disponible / Últimas unidades)</span>
-                      </label>
+                      <div className="flex flex-col sm:flex-row gap-4">
+                        <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={newKeyShowExactQty}
+                            onChange={(e) => setNewKeyShowExactQty(e.target.checked)}
+                          />
+                          <span>Mostrar cantidad exacta de unidades en stock</span>
+                        </label>
+
+                        <label className="inline-flex items-center gap-2 text-xs text-emerald-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={newKeyAllowSalePrice}
+                            onChange={(e) => setNewKeyAllowSalePrice(e.target.checked)}
+                          />
+                          <span>Incluir Precio Final USD (ya con +{adminSession.defaultMarkupPercent}% ganancia agregada; nunca muestra costo mayorista)</span>
+                        </label>
+                      </div>
                     </div>
 
                     <div className="space-y-2.5">
@@ -1221,7 +1315,9 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                         >
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono font-black text-sm text-sky-300">{k.code}</span>
+                              <span className="font-mono font-black text-xs sm:text-sm text-sky-300 break-all">
+                                {k.code}
+                              </span>
                               <span
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
                                   k.active
@@ -1230,6 +1326,9 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                                 }`}
                               >
                                 {k.active ? 'ACTIVA' : 'REVOCADA'}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/5 border border-white/10 text-slate-300">
+                                {k.allowSalePrice ? `Disponibilidad + PVP (+${adminSession.defaultMarkupPercent}%)` : 'Solo Disponibilidad'}
                               </span>
                               <span className="text-white font-bold">{k.clientName}</span>
                               {k.company && <span className="text-slate-400">· {k.company}</span>}
@@ -1271,7 +1370,7 @@ export default function RamaxServicesPage({ onBackToApp }: RamaxServicesPageProp
                   </div>
                 )}
 
-                {/* TAB 4: ADMINISTRADORES AUTORIZADOS (SOLO DUEÑO) */}
+                {/* TAB 4: ADMINISTRADORES AUTORIZADOS */}
                 {adminSubTab === 'admins' && adminSession.isOwner && (
                   <div className="p-5 rounded-2xl bg-black/40 border border-white/10 space-y-4">
                     <div className="text-xs font-mono font-bold uppercase text-emerald-300">

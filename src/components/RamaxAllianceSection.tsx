@@ -4,6 +4,7 @@ import {
   Building2,
   CheckCircle2,
   Code2,
+  Cpu,
   Layers,
   MessageCircle,
   Package,
@@ -31,7 +32,7 @@ export default function RamaxAllianceSection({
   onOpenDedicatedPage,
 }: RamaxAllianceSectionProps) {
   const whatsappUrl = buildPublicWhatsappUrl(
-    'Hola FUTURA × RMax Services 👋 Estoy interesado en un proyecto formalizado bajo Inversiones Ramax Service, C.A. (Asesoría en Programación / Diseño / Equipamiento HP & Epson).'
+    'Hola Inversiones Ramax Service, C.A. × RMax Services 👋 Estoy interesado en un proyecto formalizado C.A. (Asesoría en Programación / Diseño / Tecnología Multi-Marca).'
   );
 
   return (
@@ -63,19 +64,19 @@ export default function RamaxAllianceSection({
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[11px] font-mono font-bold uppercase">
                   <Package className="w-3.5 h-3.5" />
-                  Stock Directo HP &amp; Epson
+                  19 Marcas Tecnológicas · 173 SKUs
                 </span>
               </div>
 
-              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-display font-black text-white tracking-tight leading-tight">
-                FUTURA ×{' '}
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-display font-black text-white tracking-tight leading-tight">
+                {RAMAX_ALLIANCE.tradeBrand} ·{' '}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-300">
                   {RAMAX_ALLIANCE.companyName}
                 </span>
-              </h2>
+              </h1>
 
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-                Alianza societaria que integra nuestra ingeniería de software, IA y marketing (<strong>FUTURA</strong>) con el respaldo mercantil y operativo de <strong>{RAMAX_ALLIANCE.companyName} ({RAMAX_ALLIANCE.tradeBrand})</strong> para contratar formalmente como Compañía Anónima, ejecutar publicidad física/POP/seguridad industrial y despachar equipamiento tecnológico <strong>HP y Epson</strong> desde canal mayorista directo.
+                División corporativa y tecnológica respaldada legalmente por <strong>{RAMAX_ALLIANCE.companyName}</strong> para contratar y facturar como Compañía Anónima proyectos de <strong>programación, nube e inteligencia artificial</strong>, ejecutar <strong>publicidad impresa, POP, textiles y seguridad industrial</strong>, y suministrar inventario mayorista en primicia en <strong>19 fabricantes líderes</strong>.
               </p>
 
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400">
@@ -103,7 +104,7 @@ export default function RamaxAllianceSection({
                 className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 hover:brightness-110 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg shadow-sky-500/25 transition-all cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>Abrir Portal &amp; Inventario HP/Epson</span>
+                <span>Abrir Portal &amp; Inventario</span>
                 <ArrowRight className="w-4 h-4" />
               </a>
               <a
@@ -131,7 +132,7 @@ export default function RamaxAllianceSection({
             </p>
           </div>
           <div className="shrink-0 px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-mono font-bold">
-            ✓ Contrato + Facturación C.A. + Stock Primicia
+            ✓ Contrato C.A. + Software/IA + Stock 19 Marcas
           </div>
         </div>
 
@@ -176,11 +177,98 @@ export default function RamaxAllianceSection({
           })}
         </div>
 
-        {/* Esquema Operativo 360 (se oculta en modo compacto si hace falta, o resumido) */}
+        {/* Muro de 19 Marcas de Hardware e Infraestructura del Inventario */}
+        <div className="p-5 sm:p-6 rounded-2xl bg-[#060911] border border-white/10 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase text-sky-300">
+                <Package className="w-4 h-4" />
+                <span>Marcas Oficiales Disponibles en Inventario Mayorista (19 Fabricantes)</span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {RAMAX_ALLIANCE.wholesaleStatusDetail}
+              </p>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-[10px] font-mono font-bold text-sky-300 shrink-0">
+              Stock Actualizado Semanalmente
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
+            {RAMAX_ALLIANCE.hardwareBrands.map((brand) => (
+              <div
+                key={brand.name}
+                className="p-3 rounded-xl bg-white border border-slate-200 shadow-sm flex flex-col items-center justify-between gap-2 text-center min-h-[92px]"
+              >
+                <div className="h-9 flex items-center justify-center w-full">
+                  {'logoUrl' in brand && brand.logoUrl ? (
+                    <img
+                      src={brand.logoUrl}
+                      alt={`Logo oficial ${brand.name}`}
+                      className="max-h-8 max-w-[110px] object-contain block"
+                    />
+                  ) : (
+                    <span
+                      className="font-display font-black text-base tracking-tight uppercase"
+                      style={{ color: brand.color }}
+                    >
+                      {brand.name}
+                    </span>
+                  )}
+                </div>
+                <div className="w-full">
+                  <div className="text-[11px] font-bold text-slate-900 leading-tight">{brand.name}</div>
+                  <div className="text-[9.5px] text-slate-500 leading-tight mt-0.5 line-clamp-1">{brand.category}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Muro de Stack Tecnológico & Asesorías en Programación */}
+        <div className="p-5 sm:p-6 rounded-2xl bg-[#060911] border border-emerald-500/25 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase text-emerald-300">
+                <Cpu className="w-4 h-4" />
+                <span>Implementaciones en Programación, Cloud &amp; Seguridad (Cláusula Tercera)</span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Tecnologías que implementamos formalmente para empresas e instituciones bajo Inversiones Ramax Service, C.A.: Cloudflare WAF/Turnstile, Firebase en tiempo real, Vercel, Gemini AI y WhatsApp Cloud API.
+              </p>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono font-bold text-emerald-300 shrink-0">
+              Asesorías en Programación C.A.
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2.5">
+            {RAMAX_ALLIANCE.programmingStack.map((tech) => (
+              <div
+                key={tech.name}
+                className="p-3 rounded-xl bg-white border border-slate-200 shadow-sm flex flex-col items-center justify-between gap-2 text-center"
+              >
+                <div className="h-8 flex items-center justify-center w-full">
+                  <img
+                    src={tech.logoUrl}
+                    alt={`Logo oficial ${tech.name}`}
+                    className="max-h-7 max-w-[70px] object-contain block"
+                  />
+                </div>
+                <div className="w-full">
+                  <div className="text-[11px] font-black text-slate-900 leading-tight">{tech.name}</div>
+                  <div className="text-[9px] text-slate-600 leading-tight mt-0.5">{tech.role}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Esquema Operativo 360 */}
         {!compact && (
           <div className="space-y-3">
             <div className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
-              Esquema de Trabajo Integrado · De la Estrategia Digital a la Dotación Física
+              Esquema de Trabajo Integrado · De la Ingeniería de Software a la Dotación Física
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {RAMAX_ALLIANCE.workflowSteps.map((ws) => (

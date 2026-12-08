@@ -408,20 +408,20 @@ export const RAMAX_ALLIANCE = {
   legalHighlightTitle: 'Asesorías en Programación, Mercadeo & Suministros (Cláusula Tercera)',
   legalHighlightBody:
     'Objeto social mercantil que respalda legalmente nuestros proyectos de software, agentes de IA, desarrollo web y estrategias de mercadeo en diferentes medios, integrándolos en una sola operación C.A. con ejecución física, dotación industrial y tecnología corporativa.',
-  wholesaleStatusLabel: 'Cuenta Mayorista Directa HP & Epson Habilitada',
+  wholesaleStatusLabel: 'Canal Mayorista Directo · 19 Marcas Líderes en Tecnología',
   wholesaleStatusDetail:
-    'Acceso prioritario en primicia al inventario recién llegado al país de fabricante titular HP y Epson: equipos de cómputo, impresoras, multifuncionales y consumibles originales.',
+    'Cuenta corporativa habilitada con acceso prioritario en primicia a stock recién llegado al país: impresión y plotters (HP, Epson, Canon), cómputo y memoria (Lenovo, ViewSonic, ADATA, Crucial, Microsoft), gaming y potencia (Cooler Master, EVGA, MSI), videoconferencia, redes y energía (Poly, Hikvision, Linksys, CDP, APC, Targus, Maxell, Cherry).',
   pillars: [
     {
       id: 'software_c_a',
       badge: 'Base Legal · Cláusula 3.ª',
-      title: 'Asesorías en Programación, IA & Mercadeo Digital',
+      title: 'Asesorías en Programación, IA, Cloud & Mercadeo Digital',
       description:
-        'Respaldo societario C.A. para contratar, facturar y desplegar sistemas a medida, automatizaciones, agentes autónomos, sitios web, identidad visual y campañas SPE para empresas e instituciones.',
+        'Respaldo societario C.A. para contratar, facturar y desplegar sistemas web a medida, seguridad perimetral en Cloudflare, bases de datos en Firebase, automatizaciones WhatsApp, agentes con Gemini AI y estrategias de mercadeo.',
       highlights: [
-        'Asesorías en Programación',
-        'Sistemas de Mercadeo Digital',
-        'Contratación & Facturación C.A.',
+        'Asesorías en Programación (Cláusula 3.ª)',
+        'Arquitectura Cloudflare, Firebase, Vercel & IA',
+        'Contratación & Facturación Formal C.A.',
       ],
     },
     {
@@ -429,22 +429,22 @@ export const RAMAX_ALLIANCE = {
       badge: 'Ejecución Física 360°',
       title: 'Publicidad Impresa, Material POP, Textil & Seguridad Industrial',
       description:
-        'Del archivo digital 8K a la entrega física bajo el mismo techo: vallas, gigantografía, pendones, dípticos, afiches, calcomanías, papelería/talonarios, bordados y estampados textiles, y suministros de seguridad e higiene industrial.',
+        'Del diseño a la entrega física bajo el mismo techo: vallas, gigantografía, pendones, dípticos, afiches, calcomanías, papelería/talonarios, bordados y estampados textiles, y suministros de limpieza y seguridad industrial.',
       highlights: [
-        'Gigantografía, Pendones & POP',
-        'Bordado, Estampado & Papelería',
-        'Seguridad e Higiene Industrial',
+        'Gigantografía, Pendones & Material POP',
+        'Bordado, Estampado & Papelería Corporativa',
+        'Suministros de Seguridad e Higiene Industrial',
       ],
     },
     {
       id: 'hp_epson_stock',
-      badge: 'Primicia Mayorista',
-      title: 'Tecnología, Cómputo, Impresión & Consumibles HP / Epson',
+      badge: '19 Fabricantes · Stock Primicia',
+      title: 'Tecnología, Cómputo, Redes, Energía & Impresión Multicategoría',
       description:
-        'Facultad mercantil en computadoras, impresoras, fotocopiadoras, proyectores e insumos de oficina, potenciada por cuenta abierta directa con distribuidor titular mayorista de HP y Epson recién ingresado al país.',
+        'Dotación empresarial directa con stock verificado en tiempo real: impresoras y plotters (HP, Epson, Canon), redes PoE y monitores (Hikvision, Linksys, ViewSonic), respaldo eléctrico (CDP, APC), cómputo y almacenamiento (Lenovo, ADATA, Crucial, EVGA, Cooler Master, MSI, Poly, Microsoft, Targus, Maxell, Cherry).',
       highlights: [
-        'Equipos & Consumibles HP y Epson',
-        'Stock en Primicia Recién Llegado',
+        '173 SKUs Activos · 19 Marcas Originales',
+        'Canal Directo Mayorista Recién Ingresado',
         'Dotación Corporativa Llave en Mano',
       ],
     },
@@ -452,19 +452,51 @@ export const RAMAX_ALLIANCE = {
   workflowSteps: [
     {
       step: '01',
-      title: 'Arquitectura IA & Marca',
-      detail: 'FUTURA diseña el sistema, software o identidad visual 8K y define el plan técnico-comercial.',
+      title: 'Arquitectura IA, Web & Cloud',
+      detail: 'Diseñamos la solución tecnológica (Cloudflare, Firebase, IA, apps a medida) o identidad y estrategia comercial.',
     },
     {
       step: '02',
       title: 'Formalización C.A. Raíz',
-      detail: 'Se estructura y factura bajo Inversiones Ramax Service, C.A. (Exp. 264-1333) como asesoría en programación, mercadeo y suministros.',
+      detail: 'Se contrata y factura bajo Inversiones Ramax Service, C.A. (Exp. 264-1333) como asesoría en programación, mercadeo y suministros.',
     },
     {
       step: '03',
-      title: 'Ejecución Física & Stock HP/Epson',
-      detail: 'Entregamos dotación informática HP/Epson en primicia junto a impresión, POP, textiles o seguridad industrial en un solo contrato.',
+      title: 'Dotación Multi-Marca & Entrega Física',
+      detail: 'Despachamos hardware/consumibles de las 19 marcas del inventario junto a impresión, POP, textiles o seguridad industrial.',
     },
+  ],
+  hardwareBrands: [
+    { name: 'HP', category: 'Impresión · Plotters · Periféricos', logoUrl: '/brands/hp.svg', color: '#0096D6' },
+    { name: 'Epson', category: 'EcoTank · POS · Proyectores · Plotter', logoUrl: '/brands/epson.svg', color: '#003399' },
+    { name: 'Poly', category: 'Videoconferencia · Headsets UC', logoUrl: '/brands/poly.svg', color: '#111827' },
+    { name: 'Hikvision', category: 'Redes Wi-Fi 6 · PoE · Monitores', color: '#D71920' },
+    { name: 'Lenovo', category: 'Portátiles Corporativos', logoUrl: '/brands/lenovo.svg', color: '#E2231A' },
+    { name: 'ViewSonic', category: 'Monitores FHD & Portátiles', logoUrl: '/brands/viewsonic.svg', color: '#990000' },
+    { name: 'ADATA', category: 'SSD NVMe · RAM DDR4/DDR5 · USB', color: '#005BAC' },
+    { name: 'Crucial', category: 'SSD SATA 2.5" Alto Desempeño', color: '#008B9B' },
+    { name: 'Canon', category: 'Impresión Láser & Tintas', logoUrl: '/brands/canon.svg', color: '#BC0024' },
+    { name: 'Linksys', category: 'Routers Mesh & Wi-Fi', logoUrl: '/brands/linksys.svg', color: '#0F172A' },
+    { name: 'APC', category: 'Back-UPS & Regulación AVR', logoUrl: '/brands/apc.svg', color: '#3DCD58' },
+    { name: 'CDP', category: 'UPS Online 6–10KVA · Inversores', color: '#00529B' },
+    { name: 'Cooler Master', category: 'Fuentes Gold/Platinum · Gaming', logoUrl: '/brands/coolermaster.svg', color: '#6D28D9' },
+    { name: 'EVGA', category: 'Fuentes de Poder · Gaming 8K', color: '#1E293B' },
+    { name: 'MSI', category: 'Tarjetas Gráficas GeForce', logoUrl: '/brands/msi.svg', color: '#FF0000' },
+    { name: 'Microsoft', category: 'Licenciamiento Windows & Office FPP', logoUrl: '/brands/microsoft.svg', color: '#00A4EF' },
+    { name: 'Targus', category: 'Maletines & Bases Refrigerantes', color: '#B91C1C' },
+    { name: 'Maxell', category: 'Presentadores · Audio · Cables · Pilas', color: '#E60012' },
+    { name: 'Cherry', category: 'Webcams 2K & Conferencia', color: '#CC0000' },
+  ],
+  programmingStack: [
+    { name: 'Cloudflare', role: 'WAF · Turnstile · Edge CDN · DNS', logoUrl: '/brands/cloudflare.svg' },
+    { name: 'Firebase', role: 'Auth · Firestore Tiempo Real', logoUrl: '/brands/firebase.svg' },
+    { name: 'Vercel', role: 'Deploy Serverless & Edge API', logoUrl: '/brands/vercel.svg' },
+    { name: 'Google Gemini', role: 'Agentes IA · Visión · RAG', logoUrl: '/brands/gemini.svg' },
+    { name: 'React', role: 'Interfaces Web de Alto Desempeño', logoUrl: '/brands/react.svg' },
+    { name: 'TypeScript', role: 'Arquitectura Tipada & Segura', logoUrl: '/brands/typescript.svg' },
+    { name: 'Node.js', role: 'APIs, Integraciones & Backends', logoUrl: '/brands/nodejs.svg' },
+    { name: 'WhatsApp API', role: 'Bots Comerciales & Notificaciones', logoUrl: '/brands/whatsapp.svg' },
+    { name: 'GitHub', role: 'Control de Versiones & CI/CD', logoUrl: '/brands/github.svg' },
   ],
 } as const;
 

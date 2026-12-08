@@ -29,7 +29,8 @@ import {
   Cpu,
   FlaskConical,
   Building2,
-  BookOpen
+  BookOpen,
+  Package
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
@@ -231,6 +232,21 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, pr
         },
       ]
     },
+    {
+      title: "4 · División Ramax C.A.",
+      items: [
+        {
+          id: 'ramaxservices',
+          label: 'RMax Services · Stock',
+          icon: Package,
+          color: 'text-sky-400',
+          badge: 'C.A.',
+          badgeClass: 'bg-sky-500/20 border-sky-400/40 text-sky-300 font-bold',
+          accentBg: 'bg-sky-500/20 border-sky-400/60 text-white font-bold shadow-[0_0_20px_rgba(14,165,233,0.3)] scale-[1.01]',
+          indicatorColor: 'bg-sky-400 shadow-[0_0_12px_#38bdf8]'
+        }
+      ]
+    },
     ...(salesAndAdminItems.length > 0 ? [
       {
         title: "Ventas & Administración",
@@ -419,6 +435,14 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, pr
                         if (item.id === 'assetguard') {
                           if (typeof window !== 'undefined') {
                             window.history.pushState(null, '', '/assetguard');
+                          }
+                          window.dispatchEvent(new PopStateEvent('popstate'));
+                          setIsOpen(false);
+                          return;
+                        }
+                        if (item.id === 'ramaxservices') {
+                          if (typeof window !== 'undefined') {
+                            window.history.pushState(null, '', '/ramaxservices');
                           }
                           window.dispatchEvent(new PopStateEvent('popstate'));
                           setIsOpen(false);
