@@ -33,6 +33,7 @@ const FuturaSolutionsHub = React.lazy(() => import('./components/FuturaSolutions
 const HackathonShowcaseHub = React.lazy(() => import('./components/HackathonShowcaseHub'));
 const FuturaUnifiedEcosystemHub = React.lazy(() => import('./components/FuturaUnifiedEcosystemHub'));
 const AboutUsHub = React.lazy(() => import('./components/AboutUsHub'));
+const RamaxServicesPage = React.lazy(() => import('./components/RamaxServicesPage'));
 
 import { logOperatorAction } from './services/auditLogger';
 import BibleVerseBubble from './components/BibleVerseBubble';
@@ -301,6 +302,22 @@ export function isSolutionsPath(): boolean {
   );
 }
 
+export function isRamaxServicesPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase().replace(/\/$/, '');
+  const hash = window.location.hash.toLowerCase();
+  const search = window.location.search.toLowerCase();
+  return (
+    path === '/ramaxservices' ||
+    path === '/ramax-services' ||
+    path === '/ramax' ||
+    path === '/inversiones-ramax' ||
+    hash === '#ramaxservices' ||
+    search.includes('ramaxservices') ||
+    search.includes('tab=ramaxservices')
+  );
+}
+
 function AppRootGate() {
   const { user } = useAuth();
   const [gateProfile, setGateProfile] = useState<UserProfile | null>(null);
@@ -312,6 +329,7 @@ function AppRootGate() {
   const [isDirectHackathon, setIsDirectHackathon] = useState(() => isHackathonPath());
   const [isDirectAboutUs, setIsDirectAboutUs] = useState(() => isAboutUsPath());
   const [isDirectSandbox, setIsDirectSandbox] = useState(() => isSandboxPath());
+  const [isDirectRamax, setIsDirectRamax] = useState(() => isRamaxServicesPath());
 
   useEffect(() => {
     const handlePopState = () => {
@@ -323,6 +341,7 @@ function AppRootGate() {
       setIsDirectHackathon(isHackathonPath());
       setIsDirectAboutUs(isAboutUsPath());
       setIsDirectSandbox(isSandboxPath());
+      setIsDirectRamax(isRamaxServicesPath());
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -536,6 +555,21 @@ function AppRootGate() {
             }}
           />
         </div>
+      </React.Suspense>
+    );
+  }
+
+  if (isDirectRamax) {
+    return (
+      <React.Suspense fallback={<TabLoadingFallback />}>
+        <RamaxServicesPage
+          onBackToApp={() => {
+            if (typeof window !== 'undefined') {
+              window.history.pushState(null, '', '/');
+            }
+            setIsDirectRamax(false);
+          }}
+        />
       </React.Suspense>
     );
   }

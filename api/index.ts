@@ -17,6 +17,15 @@ import { manualPageHandler } from "./_whatchimp/manualRenderer.js";
 // Sección 9: Identidad Unificada — endpoints de auth por WhatsApp
 import sendWhatsAppCodeHandler from "./_auth/sendWhatsAppCode.js";
 import verifyWhatsAppCodeHandler from "./_auth/verifyWhatsAppCode.js";
+import { extractClientIp, verifyTurnstileToken } from "./_utils/turnstile.js";
+import {
+  handleRamaxStatus,
+  handleRamaxClientAccess,
+  handleRamaxAdminSession,
+  handleRamaxAdminInventory,
+  handleRamaxAdminKeys,
+  handleRamaxAdminAdmins,
+} from "./_ramax/inventoryPortal.js";
 export { registerTempPhoto };
 
 const app = express();
@@ -529,45 +538,23 @@ app.get("/api/temp-photo/:id", (req, res) => {
 });
 
 app.post("/api/auth/verify-turnstile", async (req, res) => {
-  try {
-    const secretKey = (process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || "").trim();
-    const token = String(req.body?.token || "").trim();
-
-    if (!secretKey) {
-      return res.status(200).json({ ok: true, configured: false });
-    }
-    if (!token) {
-      return res.status(400).json({ ok: false, configured: true, error: "Falta el token de verificación humana Turnstile." });
-    }
-
-    const body = new URLSearchParams();
-    body.set("secret", secretKey);
-    body.set("response", token);
-    const ip = (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"] || "").toString().split(",")[0].trim();
-    if (ip) body.set("remoteip", ip);
-
-    const verifyRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: body.toString(),
-      signal: AbortSignal.timeout(10000),
+  const result = await verifyTurnstileToken(req.body?.token, extractClientIp(req));
+  if (!result.ok) {
+    return res.status(result.statusCode).json({
+      ok: false,
+      configured: result.configured,
+      error: result.error,
+      codes: result.codes || [],
     });
-    const verifyJson = await verifyRes.json() as { success?: boolean; "error-codes"?: string[] };
-
-    if (!verifyJson.success) {
-      return res.status(403).json({
-        ok: false,
-        configured: true,
-        error: "La verificación humana de Cloudflare Turnstile no fue válida. Intenta nuevamente.",
-        codes: verifyJson["error-codes"] || [],
-      });
-    }
-
-    return res.status(200).json({ ok: true, configured: true });
-  } catch (err: any) {
-    console.error("[TURNSTILE VERIFY ERROR]", err);
-    return res.status(500).json({ ok: false, error: "Error verificando Cloudflare Turnstile." });
   }
+  return res.status(200).json({ ok: true, configured: result.configured });
 });
+
+app.get("/api/ramax/status", handleRamaxStatus);
+app.post("/api/ramax/client-access", handleRamaxClientAccess);
+app.post("/api/ramax/admin/session", handleRamaxAdminSession);
+app.post("/api/ramax/admin/inventory", handleRamaxAdminInventory);
+app.post("/api/ramax/admin/keys", handleRamaxAdminKeys);
+app.post("/api/ramax/admin/admins", handleRamaxAdminAdmins);
 
 export default app;

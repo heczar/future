@@ -398,3 +398,74 @@ export const MASTERCLASS_SPE_MODULES = [
   },
 ] as const;
 
+export const RAMAX_ALLIANCE = {
+  companyName: 'INVERSIONES RAMAX SERVICE, C.A.',
+  tradeBrand: 'RMax Services',
+  logoUrl: '/aliados/ramax_services_logo.jpg',
+  registryOffice: 'Registro Mercantil Tercero del Estado Anzoátegui',
+  registryRef: 'Tomo 207-A · N.° 4 · Exp. 264-1333',
+  location: 'Puerto La Cruz, Estado Anzoátegui · Cobertura Nacional',
+  legalHighlightTitle: 'Asesorías en Programación, Mercadeo & Suministros (Cláusula Tercera)',
+  legalHighlightBody:
+    'Objeto social mercantil que respalda legalmente nuestros proyectos de software, agentes de IA, desarrollo web y estrategias de mercadeo en diferentes medios, integrándolos en una sola operación C.A. con ejecución física, dotación industrial y tecnología corporativa.',
+  wholesaleStatusLabel: 'Cuenta Mayorista Directa HP & Epson Habilitada',
+  wholesaleStatusDetail:
+    'Acceso prioritario en primicia al inventario recién llegado al país de fabricante titular HP y Epson: equipos de cómputo, impresoras, multifuncionales y consumibles originales.',
+  pillars: [
+    {
+      id: 'software_c_a',
+      badge: 'Base Legal · Cláusula 3.ª',
+      title: 'Asesorías en Programación, IA & Mercadeo Digital',
+      description:
+        'Respaldo societario C.A. para contratar, facturar y desplegar sistemas a medida, automatizaciones, agentes autónomos, sitios web, identidad visual y campañas SPE para empresas e instituciones.',
+      highlights: [
+        'Asesorías en Programación',
+        'Sistemas de Mercadeo Digital',
+        'Contratación & Facturación C.A.',
+      ],
+    },
+    {
+      id: 'produccion_pop',
+      badge: 'Ejecución Física 360°',
+      title: 'Publicidad Impresa, Material POP, Textil & Seguridad Industrial',
+      description:
+        'Del archivo digital 8K a la entrega física bajo el mismo techo: vallas, gigantografía, pendones, dípticos, afiches, calcomanías, papelería/talonarios, bordados y estampados textiles, y suministros de seguridad e higiene industrial.',
+      highlights: [
+        'Gigantografía, Pendones & POP',
+        'Bordado, Estampado & Papelería',
+        'Seguridad e Higiene Industrial',
+      ],
+    },
+    {
+      id: 'hp_epson_stock',
+      badge: 'Primicia Mayorista',
+      title: 'Tecnología, Cómputo, Impresión & Consumibles HP / Epson',
+      description:
+        'Facultad mercantil en computadoras, impresoras, fotocopiadoras, proyectores e insumos de oficina, potenciada por cuenta abierta directa con distribuidor titular mayorista de HP y Epson recién ingresado al país.',
+      highlights: [
+        'Equipos & Consumibles HP y Epson',
+        'Stock en Primicia Recién Llegado',
+        'Dotación Corporativa Llave en Mano',
+      ],
+    },
+  ],
+  workflowSteps: [
+    {
+      step: '01',
+      title: 'Arquitectura IA & Marca',
+      detail: 'FUTURA diseña el sistema, software o identidad visual 8K y define el plan técnico-comercial.',
+    },
+    {
+      step: '02',
+      title: 'Formalización C.A. Raíz',
+      detail: 'Se estructura y factura bajo Inversiones Ramax Service, C.A. (Exp. 264-1333) como asesoría en programación, mercadeo y suministros.',
+    },
+    {
+      step: '03',
+      title: 'Ejecución Física & Stock HP/Epson',
+      detail: 'Entregamos dotación informática HP/Epson en primicia junto a impresión, POP, textiles o seguridad industrial en un solo contrato.',
+    },
+  ],
+} as const;
+
+
