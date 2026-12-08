@@ -564,6 +564,7 @@ async function authenticateAdminRequest(req: Request, res: Response, requireFres
       res.status(tsCheck.statusCode).json({
         ok: false,
         error: tsCheck.error,
+        turnstileCodes: tsCheck.codes || [],
         requiresTurnstile: true,
       });
       return null;
@@ -595,7 +596,11 @@ export async function handleRamaxStatus(_req: Request, res: Response) {
 export async function handleRamaxClientAccess(req: Request, res: Response) {
   const turnstileCheck = await verifyTurnstileToken(req.body?.turnstileToken, extractClientIp(req));
   if (!turnstileCheck.ok) {
-    return res.status(turnstileCheck.statusCode).json({ ok: false, error: turnstileCheck.error });
+    return res.status(turnstileCheck.statusCode).json({
+      ok: false,
+      error: turnstileCheck.error,
+      turnstileCodes: turnstileCheck.codes || [],
+    });
   }
 
   const rawKeyInput = String(req.body?.accessKey || "").trim();

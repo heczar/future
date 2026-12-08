@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   FileSpreadsheet,
   KeyRound,
@@ -143,8 +144,6 @@ function parseWeeklyInventoryText(rawText: string): Array<Record<string, any>> {
     return found >= 0 ? found : -1;
   };
 
-  // Soporta tanto el formato del mayorista (CATEGORIA, CODIGO, FABRICANTE, DESCRIPCION, STOCK, PRECIO)
-  // como el formato extendido de 8 columnas.
   const idxCat = colIndex(/(categ|linea|rubro|tipo)/, 0);
   const idxSku = colIndex(/(sku|cod|codigo|numero de parte|nro_parte|part)/, 1);
   const idxBrand = colIndex(/(fabricante|marca|brand)/, 2);
@@ -188,19 +187,25 @@ function availabilityBadgeStyle(status: string): string {
 export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }: RamaxServicesPageProps) {
   const { user, signIn, signInWithEmail, logout } = useAuth();
 
-  const [portalStatus, setPortalStatus] = useState<PortalStatusSummary | null>(null);
-  const [gateMode, setGateMode] = useState<'client' | 'admin'>('client');
-  const [turnstileToken, setTurnstileToken] = useState('');
-  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
-
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-
-  const [clientKeyInput, setClientKeyInput] = useState(() => {
+  const initialCodeFromUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
     const params = new URLSearchParams(window.location.search);
     return (params.get('codigo') || params.get('code') || '').trim();
+  }, []);
+
+  const [portalStatus, setPortalStatus] = useState<PortalStatusSummary | null>(null);
+  const [gateMode, setGateMode] = useState<'client' | 'admin'>(() => {
+    if (initialCodeFromUrl) return 'client';
+    return 'admin';
   });
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
+
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  const [clientKeyInput, setClientKeyInput] = useState(initialCodeFromUrl);
   const [clientSession, setClientSession] = useState<{
     clientLabel: string;
     company?: string;
@@ -231,6 +236,10 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const autoTriedAdminRef = useRef(false);
+  const autoTriedClientRef = useRef(false);
+  const manualLockRef = useRef(false);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [brandFilter, setBrandFilter] = useState<string>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
@@ -238,7 +247,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
 
   const [weekLabelInput, setWeekLabelInput] = useState(() => {
     const d = new Date();
-    return `Semana ${d.toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' })} (+35%)`;
+    return `Lista ${d.toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' })} (+35%)`;
   });
   const [importMarkupPercent, setImportMarkupPercent] = useState('35');
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('replace');
@@ -276,69 +285,79 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
     setTurnstileToken(token);
   }, []);
 
-  const resetTurnstile = () => {
+  const resetTurnstile = useCallback(() => {
     setTurnstileToken('');
     setTurnstileResetSignal((n) => n + 1);
-  };
+  }, []);
+
+  const turnstileRequired = portalStatus ? portalStatus.turnstileConfigured : true;
+  const isTurnstileReady = !turnstileRequired || Boolean(turnstileToken);
+
+  const executeClientUnlock = useCallback(
+    async (keyCode: string) => {
+      setErrorMsg(null);
+      setSuccessMsg(null);
+      if (!keyCode.trim()) {
+        setErrorMsg('Pega tu código de acceso de cliente.');
+        return;
+      }
+      if (turnstileRequired && !turnstileToken) {
+        setErrorMsg('Espera 1–2 segundos a que termine la verificación de Cloudflare.');
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const resp = await fetch('/api/ramax/client-access', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            accessKey: keyCode.trim(),
+            turnstileToken,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data?.ok) {
+          setErrorMsg(data?.error || 'Código inválido o vencido.');
+          resetTurnstile();
+          return;
+        }
+        setClientSession({
+          clientLabel: data.clientLabel,
+          company: data.company,
+          keyCode: data.keyCode,
+          allowSalePrice: Boolean(data.allowSalePrice),
+          weekLabel: data.weekLabel,
+          updatedAt: data.updatedAt,
+          items: data.items || [],
+        });
+        setBrandFilter('ALL');
+        setCategoryFilter('ALL');
+        setSuccessMsg(`Bienvenido ${data.clientLabel}. Catálogo actualizado listo.`);
+        resetTurnstile();
+      } catch {
+        setErrorMsg('Error de conexión consultando el portal.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [resetTurnstile, turnstileRequired, turnstileToken]
+  );
 
   const handleUnlockClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    if (!clientKeyInput.trim()) {
-      setErrorMsg('Ingresa tu clave de cliente asignada por un administrador.');
-      return;
-    }
-    if (portalStatus?.turnstileConfigured && !turnstileToken) {
-      setErrorMsg('Completa la verificación humana Cloudflare Turnstile antes de consultar.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const resp = await fetch('/api/ramax/client-access', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          accessKey: clientKeyInput.trim(),
-          turnstileToken,
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data?.ok) {
-        setErrorMsg(data?.error || 'No se pudo validar tu clave de acceso.');
-        resetTurnstile();
-        return;
-      }
-      setClientSession({
-        clientLabel: data.clientLabel,
-        company: data.company,
-        keyCode: data.keyCode,
-        allowSalePrice: Boolean(data.allowSalePrice),
-        weekLabel: data.weekLabel,
-        updatedAt: data.updatedAt,
-        items: data.items || [],
-      });
-      setBrandFilter('ALL');
-      setCategoryFilter('ALL');
-      setSuccessMsg(`Acceso verificado para ${data.clientLabel}. Vista de disponibilidad en tiempo real activa.`);
-      resetTurnstile();
-    } catch {
-      setErrorMsg('Error de conexión consultando el portal.');
-    } finally {
-      setLoading(false);
-    }
+    await executeClientUnlock(clientKeyInput);
   };
 
-  const handleUnlockAdmin = async () => {
+  const executeAdminUnlock = useCallback(async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
     if (!user) {
-      setErrorMsg('Primero inicia sesión con tu cuenta autorizada de Google o correo.');
+      setErrorMsg('Primero entra con tu cuenta de Google o correo autorizado.');
       return;
     }
-    if (portalStatus?.turnstileConfigured && !turnstileToken) {
-      setErrorMsg('Completa la verificación humana Cloudflare Turnstile antes de entrar.');
+    if (turnstileRequired && !turnstileToken) {
+      setErrorMsg('Espera 1–2 segundos a que termine la verificación de Cloudflare.');
       return;
     }
 
@@ -355,10 +374,11 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
       });
       const data = await resp.json();
       if (!resp.ok || !data?.ok) {
-        setErrorMsg(data?.error || 'No se pudo iniciar sesión administrativa.');
+        setErrorMsg(data?.error || 'No se pudo entrar al panel administrador.');
         resetTurnstile();
         return;
       }
+      manualLockRef.current = false;
       setAdminSession({
         role: data.role,
         email: data.email,
@@ -376,14 +396,55 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
       });
       setBrandFilter('ALL');
       setCategoryFilter('ALL');
-      setSuccessMsg(`Sesión administrativa verificada (${data.email}). Costos, margen +35% y gestión activos.`);
+      setSuccessMsg(`Panel activo (${data.email}). Costos, +35% y generador de claves listos.`);
       resetTurnstile();
     } catch {
       setErrorMsg('Error de conexión validando acceso administrativo.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [resetTurnstile, turnstileRequired, turnstileToken, user]);
+
+  // Auto-entrar al Panel Admin en cuanto Google/Firebase y Cloudflare están listos (1 solo paso para el usuario)
+  useEffect(() => {
+    if (
+      gateMode === 'admin' &&
+      user &&
+      portalStatus !== null &&
+      isTurnstileReady &&
+      !adminSession &&
+      !clientSession &&
+      !loading &&
+      !manualLockRef.current &&
+      !autoTriedAdminRef.current
+    ) {
+      autoTriedAdminRef.current = true;
+      executeAdminUnlock();
+    }
+  }, [adminSession, clientSession, executeAdminUnlock, gateMode, isTurnstileReady, loading, portalStatus, user]);
+
+  // Auto-entrar Vista Cliente si viene un enlace directo ?codigo=RMX1...
+  useEffect(() => {
+    if (
+      gateMode === 'client' &&
+      initialCodeFromUrl &&
+      portalStatus !== null &&
+      isTurnstileReady &&
+      !clientSession &&
+      !adminSession &&
+      !loading &&
+      !autoTriedClientRef.current
+    ) {
+      autoTriedClientRef.current = true;
+      executeClientUnlock(initialCodeFromUrl);
+    }
+  }, [adminSession, clientSession, executeClientUnlock, gateMode, initialCodeFromUrl, isTurnstileReady, loading, portalStatus]);
+
+  // Si cambia de cuenta Firebase, permitir nuevo auto-unlock
+  useEffect(() => {
+    autoTriedAdminRef.current = false;
+    manualLockRef.current = false;
+  }, [user?.email]);
 
   const handleAdminEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -391,9 +452,11 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
     setLoading(true);
     try {
       await signInWithEmail(loginEmail.trim(), loginPassword);
-      setSuccessMsg('Sesión iniciada. Completa Cloudflare Turnstile y pulsa "Desbloquear Precios & Gestión".');
+      autoTriedAdminRef.current = false;
+      manualLockRef.current = false;
+      setSuccessMsg('Cuenta conectada. Entrando al panel...');
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Credenciales inválidas.');
+      setErrorMsg(err?.message || 'Correo o contraseña incorrectos.');
     } finally {
       setLoading(false);
     }
@@ -402,7 +465,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
   const handlePublishWeeklyInventory = async () => {
     if (!adminSession || !user) return;
     if (parsedPreviewRows.length === 0) {
-      setErrorMsg('Pega las filas desde Excel o sube un CSV válido antes de publicar.');
+      setErrorMsg('Pega las filas desde Excel o sube un archivo CSV válido.');
       return;
     }
     setLoading(true);
@@ -426,7 +489,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
       });
       const data = await resp.json();
       if (!resp.ok || !data?.ok) {
-        setErrorMsg(data?.error || 'No se pudo publicar el inventario semanal.');
+        setErrorMsg(data?.error || 'No se pudo publicar el inventario.');
         return;
       }
       setAdminSession((prev) =>
@@ -449,7 +512,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
       );
       refreshStatus();
     } catch {
-      setErrorMsg('Error guardando inventario semanal.');
+      setErrorMsg('Error guardando inventario.');
     } finally {
       setLoading(false);
     }
@@ -490,7 +553,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
         setNewKeyClientName('');
         setNewKeyCompany('');
         setNewKeyCustomCode('');
-        setSuccessMsg('Clave de cliente creada y lista para compartir.');
+        setSuccessMsg('Clave creada. Pulsa "Copiar invitación" para enviarla por WhatsApp.');
       }
     } catch {
       setErrorMsg('Error gestionando claves de cliente.');
@@ -521,7 +584,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
       }
       setAdminSession((prev) => (prev ? { ...prev, adminEmails: data.adminEmails || [] } : prev));
       setNewAdminEmail('');
-      setSuccessMsg(action === 'add' ? `Administrador autorizado: ${targetEmail}` : `Acceso removido: ${targetEmail}`);
+      setSuccessMsg(action === 'add' ? `Administrador agregado: ${targetEmail}` : `Acceso quitado: ${targetEmail}`);
     } catch {
       setErrorMsg('Error actualizando administradores.');
     } finally {
@@ -531,7 +594,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
 
   const copyClientInvite = async (k: ClientAccessKeyItem) => {
     const directLink = `https://futura.com.ve/ramaxservices?codigo=${encodeURIComponent(k.code)}#inventario-vivo`;
-    const inviteText = `Hola ${k.clientName} 👋 Te compartimos tu acceso encriptado exclusivo al catálogo e inventario actualizado de Inversiones Ramax Service, C.A.:\n\n🔗 Enlace directo: ${directLink}\n🔐 Código Encriptado: ${k.code}\n\nSolo completa la verificación de Cloudflare en la pestaña "Acceso Clientes" para consultar disponibilidad y precios vigentes.`;
+    const inviteText = `Hola ${k.clientName} 👋 Aquí tienes tu enlace directo al inventario disponible de Inversiones Ramax Service, C.A.:\n\n🔗 Entrar directo: ${directLink}\n🔐 Código: ${k.code}`;
     try {
       await navigator.clipboard.writeText(inviteText);
       setCopiedId(k.id);
@@ -570,16 +633,16 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
   }, [activeItems, brandFilter, categoryFilter, searchQuery]);
 
   return (
-    <div className={embeddedInApp ? 'text-slate-100 font-sans space-y-8 pb-12' : 'min-h-screen bg-[#050811] text-slate-100 font-sans selection:bg-sky-500/30'}>
+    <div className={embeddedInApp ? 'text-slate-100 font-sans space-y-6 pb-12' : 'min-h-screen bg-[#050811] text-slate-100 font-sans selection:bg-sky-500/30'}>
       {!embeddedInApp && (
-        <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#050811]/90 border-b border-white/10 px-4 sm:px-8 py-3.5">
+        <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#050811]/95 border-b border-white/10 px-4 sm:px-8 py-3">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               {onBackToApp && (
                 <button
                   type="button"
                   onClick={onBackToApp}
-                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono font-bold text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>FUTURA</span>
@@ -594,833 +657,806 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                   />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-black tracking-wide text-white truncate">
+                  <div className="text-sm font-black text-white truncate">
                     {RAMAX_ALLIANCE.tradeBrand} · {RAMAX_ALLIANCE.companyName}
                   </div>
-                  <div className="text-[10px] font-mono text-sky-400 truncate">
-                    División Corporativa C.A. &amp; Canal Mayorista · futura.com.ve/ramaxservices
+                  <div className="text-[11px] text-sky-400 truncate">
+                    Portal Oficial e Inventario Mayorista
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <a
-                href="#inventario-vivo"
-                className="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-300 text-xs font-mono font-bold inline-flex items-center gap-1.5"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>Portal Inventario en Vivo</span>
-              </a>
-              <a
-                href={buildPublicWhatsappUrl(
-                  'Hola Inversiones Ramax Service C.A. × FUTURA 👋 Quiero cotizar un proyecto C.A. / inventario tecnológico.'
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black inline-flex items-center gap-1.5"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>Cotizar C.A.</span>
-              </a>
-            </div>
+            <a
+              href={buildPublicWhatsappUrl(
+                'Hola Inversiones Ramax Service C.A. × FUTURA 👋 Quiero cotizar un proyecto o producto del inventario.'
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black inline-flex items-center gap-1.5"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>WhatsApp C.A.</span>
+            </a>
           </div>
         </header>
       )}
 
-      <main className={embeddedInApp ? 'space-y-8 max-w-7xl mx-auto' : 'py-8 sm:py-10 px-4 sm:px-8 space-y-10 max-w-7xl mx-auto'}>
-        <RamaxAllianceSection embedded />
-
-        {/* Portal Seguro de Inventario en Tiempo Real */}
-        <section id="inventario-vivo" className="space-y-6">
-          <div className="rounded-3xl bg-gradient-to-br from-[#080E1B] via-[#0B1325] to-[#070B13] border border-sky-500/30 p-5 sm:p-8 shadow-2xl space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-5">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/35 text-sky-300 text-[11px] font-mono font-bold uppercase">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Acceso Protegido con Cloudflare Turnstile</span>
-                </div>
-                <h2 className="text-2xl sm:text-3xl font-display font-black text-white">
-                  Inventario Mayorista Tecnológico en Tiempo Real (+35%)
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                  Catálogo verificado con especificaciones técnicas detalladas (HP, Dell, Epson, Canon, Hikvision, ADATA, Poly, CDP, APC, Linksys, Maxell y más). Los <strong>administradores</strong> ven costos mayoristas, margen +35% y precio de venta; los <strong>clientes con clave</strong> ven disponibilidad inmediata.
-                </p>
+      <main className={embeddedInApp ? 'space-y-8 max-w-7xl mx-auto' : 'py-5 sm:py-8 px-4 sm:px-8 space-y-8 max-w-7xl mx-auto'}>
+        {/* PORTAL DE ACCESO E INVENTARIO PRIMERO (CERO SCROLL INNECESARIO) */}
+        <section id="inventario-vivo" className="rounded-3xl bg-gradient-to-br from-[#080E1B] via-[#0B1325] to-[#070B13] border border-sky-500/30 p-4 sm:p-7 shadow-2xl space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-[11px] font-bold">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Portal Seguro Cloudflare</span>
               </div>
-
-              {portalStatus && (
-                <div className="p-3.5 rounded-2xl bg-black/50 border border-white/10 text-xs font-mono space-y-1 shrink-0">
-                  <div className="text-slate-400">
-                    Corte:{' '}
-                    <span className="text-sky-300 font-bold">{portalStatus.summary.weekLabel}</span>
-                  </div>
-                  <div className="text-slate-400">
-                    Catálogo:{' '}
-                    <span className="text-emerald-300 font-bold">
-                      {portalStatus.summary.availableItems} disponibles / {portalStatus.summary.totalItems} SKUs
-                    </span>
-                  </div>
-                  <div className="text-slate-400">
-                    Marcas:{' '}
-                    <span className="text-white font-bold">{portalStatus.summary.brands.length} fabricantes</span>
-                  </div>
-                </div>
-              )}
+              <h1 className="text-xl sm:text-2xl font-display font-black text-white">
+                Inventario Ramax Services (+35%)
+              </h1>
+              <p className="text-xs text-slate-300">
+                Catálogo en tiempo real ({portalStatus?.summary.totalItems || 181} productos · {portalStatus?.summary.brands.length || 20} marcas).
+              </p>
             </div>
 
-            {errorMsg && (
-              <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            {successMsg && (
-              <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs text-emerald-200 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>{successMsg}</span>
-              </div>
-            )}
-
-            {/* Gate */}
-            {!adminSession && !clientSession && (
-              <div className="space-y-6">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGateMode('client');
-                      setErrorMsg(null);
-                    }}
-                    className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer transition-all ${
-                      gateMode === 'client'
-                        ? 'bg-sky-500 text-slate-950 shadow-lg shadow-sky-500/25'
-                        : 'bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10'
-                    }`}
-                  >
-                    <KeyRound className="w-4 h-4" />
-                      <span>Acceso Clientes (Código Encriptado)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGateMode('admin');
-                      setErrorMsg(null);
-                    }}
-                    className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer transition-all ${
-                      gateMode === 'admin'
-                        ? 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/25'
-                        : 'bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10'
-                    }`}
-                  >
-                    <Lock className="w-4 h-4" />
-                    <span>Administradores &amp; Dueño (Costos +35% + Claves)</span>
-                  </button>
+            {portalStatus && (
+              <div className="px-3.5 py-2.5 rounded-2xl bg-black/50 border border-white/10 text-xs flex flex-wrap sm:flex-col gap-x-4 gap-y-0.5 shrink-0">
+                <div className="text-emerald-300 font-bold">
+                  {portalStatus.summary.availableItems} disponibles ({portalStatus.summary.brands.length} marcas)
                 </div>
+                <div className="text-[11px] text-slate-400">{portalStatus.summary.weekLabel}</div>
+              </div>
+            )}
+          </div>
 
-                {gateMode === 'client' ? (
-                  <form onSubmit={handleUnlockClient} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                    <div className="lg:col-span-7 p-5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-4">
-                      <div>
-                        <label htmlFor="ramax-client-key" className="block text-xs font-mono font-bold uppercase text-sky-300 mb-2">
-                          Código Encriptado de Cliente
-                        </label>
-                        <input
-                          id="ramax-client-key"
-                          type="text"
-                          value={clientKeyInput}
-                          onChange={(e) => setClientKeyInput(e.target.value.trim())}
-                          placeholder="Pega aquí tu código RMX1.xxxxxx o tu enlace asignado"
-                          className="w-full px-4 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-sky-400 outline-none text-xs sm:text-sm font-mono text-white"
-                        />
-                        <p className="text-[11px] text-slate-400 mt-1.5">
-                          ¿No tienes código encriptado? Solicítalo por WhatsApp a un administrador autorizado de Inversiones Ramax Service, C.A.
-                        </p>
+          {errorMsg && (
+            <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {successMsg && (
+            <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-200 flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          {/* ACCESO SIMPLIFICADO (1 SOLO TURNSTILE COMPARTIDO + BOTÓN CLARO) */}
+          {!adminSession && !clientSession && (
+            <div className="space-y-4 max-w-2xl">
+              {/* Pestañas simples */}
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-black/50 border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGateMode('client');
+                    setErrorMsg(null);
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                    gateMode === 'client'
+                      ? 'bg-sky-500 text-slate-950 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <KeyRound className="w-4 h-4 shrink-0" />
+                  <span>Soy Cliente</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGateMode('admin');
+                    setErrorMsg(null);
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                    gateMode === 'admin'
+                      ? 'bg-emerald-500 text-slate-950 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>Soy Administrador</span>
+                </button>
+              </div>
+
+              {/* PASO 1: UN SOLO TURNSTILE ARRIBA (NO SE REINICIA AL CAMBIAR DE PESTAÑA) */}
+              <TurnstileChallenge
+                onTokenChange={handleTurnstileChange}
+                resetSignal={turnstileResetSignal}
+                label="Paso 1 · Cloudflare"
+              />
+
+              {/* PASO 2 */}
+              {gateMode === 'client' ? (
+                <form onSubmit={handleUnlockClient} className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3.5">
+                  <div>
+                    <label htmlFor="ramax-client-key" className="block text-xs font-bold text-sky-300 mb-1.5">
+                      Paso 2 · Pega tu código de acceso
+                    </label>
+                    <input
+                      id="ramax-client-key"
+                      type="text"
+                      value={clientKeyInput}
+                      onChange={(e) => setClientKeyInput(e.target.value.trim())}
+                      placeholder="Ejemplo: RMX1.xxxxxx"
+                      className="w-full px-4 py-3 rounded-xl bg-black/60 border border-white/15 focus:border-sky-400 outline-none text-sm font-mono text-white"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading || !isTurnstileReady}
+                    className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Unlock className="w-4 h-4" />
+                    <span>
+                      {loading
+                        ? 'Abriendo catálogo...'
+                        : !isTurnstileReady
+                          ? 'Esperando verificación Cloudflare...'
+                          : 'Ver Inventario Disponible'}
+                    </span>
+                  </button>
+                </form>
+              ) : (
+                <div className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-4">
+                  <div className="text-xs font-bold text-emerald-300">
+                    Paso 2 · Cuenta de Administrador
+                  </div>
+
+                  {user ? (
+                    <div className="space-y-3">
+                      <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                          <div className="text-slate-400">Sesión activa:</div>
+                          <div className="font-mono font-bold text-white">{user.email}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => logout()}
+                          className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Cambiar cuenta</span>
+                        </button>
                       </div>
 
                       <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
+                        type="button"
+                        onClick={executeAdminUnlock}
+                        disabled={loading || !isTurnstileReady}
+                        className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        <Unlock className="w-4 h-4" />
-                        <span>{loading ? 'Verificando...' : 'Desbloquear Inventario en Vivo'}</span>
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>
+                          {loading
+                            ? 'Entrando al panel...'
+                            : !isTurnstileReady
+                              ? 'Esperando verificación Cloudflare...'
+                              : 'Entrar al Inventario (+35%) y Claves'}
+                        </span>
                       </button>
                     </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <button
+                        type="button"
+                        onClick={() => signIn()}
+                        className="w-full py-3.5 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer transition-all"
+                      >
+                        Entrar con Google (Administrador)
+                      </button>
 
-                    <div className="lg:col-span-5">
-                      <TurnstileChallenge
-                        onTokenChange={handleTurnstileChange}
-                        resetSignal={turnstileResetSignal}
-                        label="Verificación Humana Obligatoria (Clientes)"
-                      />
-                    </div>
-                  </form>
-                ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                    <div className="lg:col-span-7 p-5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-4">
-                      {user ? (
-                        <div className="space-y-3">
-                          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2">
-                            <div className="text-xs">
-                              <div className="text-slate-400">Cuenta Firebase conectada:</div>
-                              <div className="font-mono font-bold text-white">{user.email}</div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => logout()}
-                              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-slate-300 inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <LogOut className="w-3.5 h-3.5" />
-                              <span>Cambiar cuenta</span>
-                            </button>
-                          </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowEmailForm((v) => !v)}
+                        className="text-xs text-slate-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showEmailForm ? 'rotate-180' : ''}`} />
+                        <span>O entrar con correo y contraseña</span>
+                      </button>
 
+                      {showEmailForm && (
+                        <form onSubmit={handleAdminEmailLogin} className="space-y-2.5 pt-2 border-t border-white/10">
+                          <input
+                            type="email"
+                            value={loginEmail}
+                            onChange={(e) => setLoginEmail(e.target.value)}
+                            placeholder="Correo administrador"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
+                          />
+                          <input
+                            type="password"
+                            value={loginPassword}
+                            onChange={(e) => setLoginPassword(e.target.value)}
+                            placeholder="Contraseña"
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
+                          />
                           <button
-                            type="button"
-                            onClick={handleUnlockAdmin}
+                            type="submit"
                             disabled={loading}
-                            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
+                            className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white cursor-pointer"
                           >
-                            <ShieldCheck className="w-4 h-4" />
-                            <span>{loading ? 'Validando acceso...' : 'Desbloquear Precios (+35%) & Gestión'}</span>
+                            Iniciar sesión
                           </button>
-                        </div>
-                      ) : (
-                        <div className="space-y-4">
-                          <p className="text-xs text-slate-300">
-                            Inicia sesión con tu correo autorizado de administrador/dueño y completa Cloudflare Turnstile para ver costos, precios con +35% de ganancia y gestionar claves de clientes.
-                          </p>
-
-                          <button
-                            type="button"
-                            onClick={() => signIn()}
-                            className="w-full py-3 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer transition-all"
-                          >
-                            Continuar con Google (Admin / Dueño)
-                          </button>
-
-                          <form onSubmit={handleAdminEmailLogin} className="space-y-2.5 pt-2 border-t border-white/10">
-                            <input
-                              type="email"
-                              value={loginEmail}
-                              onChange={(e) => setLoginEmail(e.target.value)}
-                              placeholder="Correo administrador"
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
-                            />
-                            <input
-                              type="password"
-                              value={loginPassword}
-                              onChange={(e) => setLoginPassword(e.target.value)}
-                              placeholder="Contraseña"
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
-                            />
-                            <button
-                              type="submit"
-                              disabled={loading}
-                              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white cursor-pointer"
-                            >
-                              Entrar con Correo
-                            </button>
-                          </form>
-                        </div>
+                        </form>
                       )}
                     </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
-                    <div className="lg:col-span-5">
-                      <TurnstileChallenge
-                        onTokenChange={handleTurnstileChange}
-                        resetSignal={turnstileResetSignal}
-                        label="Verificación Obligatoria Administradores"
+          {/* VISTA CLIENTE */}
+          {clientSession && !adminSession && (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-2xl bg-sky-950/30 border border-sky-400/30 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  <div className="font-bold text-sky-300">
+                    Cliente: {clientSession.clientLabel}
+                    {clientSession.company ? ` (${clientSession.company})` : ''}
+                  </div>
+                  <div className="text-slate-400 text-[11px]">{clientSession.weekLabel}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClientSession(null);
+                    setSuccessMsg(null);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-300 cursor-pointer"
+                >
+                  Salir
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div className="md:col-span-6 relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar producto, SKU o marca..."
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
+                  />
+                </div>
+                <div className="md:col-span-3">
+                  <select
+                    value={brandFilter}
+                    onChange={(e) => setBrandFilter(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
+                  >
+                    <option value="ALL">Todas las marcas ({availableBrands.length})</option>
+                    {availableBrands.map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="md:col-span-3">
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
+                  >
+                    <option value="ALL">Todas las categorías ({availableCategories.length})</option>
+                    {availableCategories.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="text-[11px] font-mono text-slate-400">
+                Mostrando <strong className="text-white">{filteredItems.length}</strong> de {clientSession.items.length} productos
+              </div>
+
+              {filteredItems.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-black/40 border border-white/10 text-center space-y-2">
+                  <Package className="w-8 h-8 text-sky-400 mx-auto" />
+                  <div className="text-sm font-bold text-white">No hay productos con ese filtro</div>
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-white/10 bg-black/40">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-white/10 bg-white/[0.03] text-slate-300 font-mono uppercase text-[11px]">
+                        <th scope="col" className="p-3.5">Marca / Cat.</th>
+                        <th scope="col" className="p-3.5">SKU</th>
+                        <th scope="col" className="p-3.5">Producto &amp; Especificaciones</th>
+                        {clientSession.allowSalePrice && <th scope="col" className="p-3.5">Precio USD</th>}
+                        <th scope="col" className="p-3.5">Stock</th>
+                        <th scope="col" className="p-3.5">Pedir</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {(filteredItems as ClientInventoryItem[]).map((item) => (
+                        <tr key={item.id} className="hover:bg-white/[0.02]">
+                          <td className="p-3.5 align-top">
+                            <div className="font-mono font-bold text-sky-300">{item.brand}</div>
+                            <div className="text-[10px] text-slate-400">{item.category}</div>
+                          </td>
+                          <td className="p-3.5 font-mono text-slate-400 align-top whitespace-nowrap">{item.sku}</td>
+                          <td className="p-3.5 align-top min-w-[240px]">
+                            <div className="font-bold text-white">{item.model}</div>
+                            {item.specs && <div className="text-[11px] text-slate-300 mt-1 leading-relaxed">{item.specs}</div>}
+                            {item.notes && (
+                              <div className="inline-block mt-1.5 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">
+                                {item.notes}
+                              </div>
+                            )}
+                          </td>
+                          {clientSession.allowSalePrice && (
+                            <td className="p-3.5 font-mono font-bold text-emerald-300 align-top whitespace-nowrap">
+                              {typeof item.salePriceUsd === 'number' ? `$${item.salePriceUsd.toFixed(2)}` : 'Obsequio / Cons.'}
+                            </td>
+                          )}
+                          <td className="p-3.5 align-top whitespace-nowrap">
+                            <span
+                              className={`inline-flex px-2.5 py-1 rounded-full border text-[10px] font-mono font-bold ${availabilityBadgeStyle(
+                                item.availabilityStatus
+                              )}`}
+                            >
+                              {item.stockDisplay}
+                            </span>
+                          </td>
+                          <td className="p-3.5 align-top">
+                            <a
+                              href={buildPublicWhatsappUrl(
+                                `Hola Inversiones Ramax Service C.A. × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización: ${item.brand} — ${item.model} (SKU: ${item.sku}).`
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 font-bold whitespace-nowrap"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>Cotizar</span>
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* VISTA ADMINISTRADORES Y DUEÑO */}
+          {adminSession && (
+            <div className="space-y-5">
+              <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-950/25 border border-emerald-400/30 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">
+                      {adminSession.isOwner ? 'DUEÑO' : 'ADMIN'}
+                    </span>
+                    <span className="font-mono text-white font-bold">{adminSession.email}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300">
+                      +{adminSession.defaultMarkupPercent}% Ganancia
+                    </span>
+                  </div>
+                  <div className="text-slate-400 text-[11px]">{adminSession.weekLabel}</div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    manualLockRef.current = true;
+                    setAdminSession(null);
+                    setSuccessMsg(null);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-300 cursor-pointer"
+                >
+                  Salir / Bloquear
+                </button>
+              </div>
+
+              {/* Pestañas simples del administrador */}
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'inventory', label: `Inventario (${adminSession.items.length})`, icon: Package },
+                  { id: 'keys', label: `Claves Clientes (${adminSession.clientKeys.length})`, icon: KeyRound },
+                  { id: 'upload', label: 'Subir Excel', icon: FileSpreadsheet },
+                  ...(adminSession.isOwner
+                    ? [{ id: 'admins', label: `Admins (${adminSession.adminEmails.length})`, icon: Users }]
+                    : []),
+                ].map((tab) => {
+                  const TabIcon = tab.icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setAdminSubTab(tab.id as any)}
+                      className={`px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-all ${
+                        adminSubTab === tab.id
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'
+                      }`}
+                    >
+                      <TabIcon className="w-4 h-4" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* TAB 1: TABLA ADMIN */}
+              {adminSubTab === 'inventory' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div className="md:col-span-6 relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Buscar modelo, SKU o marca..."
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
                       />
                     </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* VISTA CLIENTE */}
-            {clientSession && !adminSession && (
-              <div className="space-y-5">
-                <div className="p-4 rounded-2xl bg-sky-950/30 border border-sky-400/30 flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-0.5 text-xs">
-                    <div className="font-mono font-bold text-sky-300 uppercase">
-                      Acceso Cliente Activo · Clave {clientSession.keyCode}
+                    <div className="md:col-span-3">
+                      <select
+                        value={brandFilter}
+                        onChange={(e) => setBrandFilter(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
+                      >
+                        <option value="ALL">Todas las marcas ({availableBrands.length})</option>
+                        {availableBrands.map((b) => (
+                          <option key={b} value={b}>{b}</option>
+                        ))}
+                      </select>
                     </div>
-                    <div className="text-white font-semibold">
-                      Bienvenido, {clientSession.clientLabel}
-                      {clientSession.company ? ` (${clientSession.company})` : ''} · {clientSession.weekLabel}
+                    <div className="md:col-span-3">
+                      <select
+                        value={categoryFilter}
+                        onChange={(e) => setCategoryFilter(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
+                      >
+                        <option value="ALL">Todas las categorías ({availableCategories.length})</option>
+                        {availableCategories.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setClientSession(null);
-                      setSuccessMsg(null);
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-slate-300 cursor-pointer"
-                  >
-                    Cerrar consulta
-                  </button>
-                </div>
 
-                {/* Buscador y Filtros */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                  <div className="md:col-span-6 relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Buscar por modelo, SKU, especificaciones o fabricante..."
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
-                    />
+                  <div className="text-[11px] font-mono text-slate-400">
+                    Mostrando <strong className="text-white">{filteredItems.length}</strong> de {adminSession.items.length} productos (Venta = Costo + {adminSession.defaultMarkupPercent}%)
                   </div>
-                  <div className="md:col-span-3">
-                    <select
-                      value={brandFilter}
-                      onChange={(e) => setBrandFilter(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
-                    >
-                      <option value="ALL">Todas las marcas ({availableBrands.length})</option>
-                      {availableBrands.map((b) => (
-                        <option key={b} value={b}>{b}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="md:col-span-3">
-                    <select
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
-                    >
-                      <option value="ALL">Todas las categorías ({availableCategories.length})</option>
-                      {availableCategories.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
 
-                <div className="text-[11px] font-mono text-slate-400">
-                  Mostrando <strong className="text-white">{filteredItems.length}</strong> de {clientSession.items.length} productos
-                </div>
-
-                {filteredItems.length === 0 ? (
-                  <div className="p-8 rounded-2xl bg-black/40 border border-white/10 text-center space-y-2">
-                    <Package className="w-8 h-8 text-sky-400 mx-auto" />
-                    <div className="text-sm font-bold text-white">No hay coincidencias para ese filtro</div>
-                  </div>
-                ) : (
                   <div className="overflow-x-auto rounded-2xl border border-white/10 bg-black/40">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-white/10 bg-white/[0.03] text-slate-300 font-mono uppercase text-[11px]">
                           <th scope="col" className="p-3.5">Marca / Cat.</th>
                           <th scope="col" className="p-3.5">SKU</th>
-                          <th scope="col" className="p-3.5">Producto &amp; Especificaciones Técnicas</th>
-                          {clientSession.allowSalePrice && <th scope="col" className="p-3.5">Precio USD</th>}
-                          <th scope="col" className="p-3.5">Disponibilidad</th>
-                          <th scope="col" className="p-3.5">Cotizar</th>
+                          <th scope="col" className="p-3.5">Producto &amp; Especificaciones</th>
+                          <th scope="col" className="p-3.5">Stock</th>
+                          <th scope="col" className="p-3.5">Costo USD</th>
+                          <th scope="col" className="p-3.5">+{adminSession.defaultMarkupPercent}%</th>
+                          <th scope="col" className="p-3.5">Venta USD</th>
+                          <th scope="col" className="p-3.5">Estado</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
-                        {(filteredItems as ClientInventoryItem[]).map((item) => (
+                        {(filteredItems as AdminInventoryItem[]).map((item) => (
                           <tr key={item.id} className="hover:bg-white/[0.02]">
                             <td className="p-3.5 align-top">
                               <div className="font-mono font-bold text-sky-300">{item.brand}</div>
                               <div className="text-[10px] text-slate-400">{item.category}</div>
                             </td>
                             <td className="p-3.5 font-mono text-slate-400 align-top whitespace-nowrap">{item.sku}</td>
-                            <td className="p-3.5 align-top min-w-[260px]">
+                            <td className="p-3.5 align-top min-w-[240px]">
                               <div className="font-bold text-white">{item.model}</div>
-                              {item.specs && <div className="text-[11px] text-slate-300 mt-1 leading-relaxed">{item.specs}</div>}
+                              {item.specs && (
+                                <div className="text-[11px] text-slate-300 mt-1 leading-relaxed">{item.specs}</div>
+                              )}
                               {item.notes && (
                                 <div className="inline-block mt-1.5 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">
                                   {item.notes}
                                 </div>
                               )}
                             </td>
-                            {clientSession.allowSalePrice && (
-                              <td className="p-3.5 font-mono font-bold text-emerald-300 align-top whitespace-nowrap">
-                                {typeof item.salePriceUsd === 'number' ? `$${item.salePriceUsd.toFixed(2)}` : 'Obsequio / Cons.'}
-                              </td>
-                            )}
+                            <td className="p-3.5 font-mono font-bold text-white align-top">{item.stockQty}</td>
+                            <td className="p-3.5 font-mono text-slate-300 align-top whitespace-nowrap">
+                              {item.wholesalePriceUsd !== null ? `$${item.wholesalePriceUsd.toFixed(2)}` : 'Obsequio'}
+                            </td>
+                            <td className="p-3.5 font-mono text-amber-300 align-top whitespace-nowrap">
+                              {item.profitUsd !== null ? `+$${item.profitUsd.toFixed(2)}` : '—'}
+                            </td>
+                            <td className="p-3.5 font-mono font-black text-emerald-300 align-top whitespace-nowrap">
+                              {item.salePriceUsd !== null ? `$${item.salePriceUsd.toFixed(2)}` : 'Obsequio'}
+                            </td>
                             <td className="p-3.5 align-top whitespace-nowrap">
                               <span
                                 className={`inline-flex px-2.5 py-1 rounded-full border text-[10px] font-mono font-bold ${availabilityBadgeStyle(
                                   item.availabilityStatus
                                 )}`}
                               >
-                                {item.stockDisplay}
+                                {item.availabilityStatus}
                               </span>
-                            </td>
-                            <td className="p-3.5 align-top">
-                              <a
-                                href={buildPublicWhatsappUrl(
-                                  `Hola Inversiones Ramax Service C.A. × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización para: ${item.brand} — ${item.model} (SKU: ${item.sku}).`
-                                )}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 font-bold whitespace-nowrap"
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" />
-                                <span>Cotizar</span>
-                              </a>
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                )}
-              </div>
-            )}
-
-            {/* VISTA ADMINISTRADORES Y DUEÑO */}
-            {adminSession && (
-              <div className="space-y-6">
-                <div className="p-4 rounded-2xl bg-emerald-950/25 border border-emerald-400/30 flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1 text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-bold uppercase text-[10px]">
-                        {adminSession.isOwner ? 'DUEÑO PRINCIPAL' : 'ADMINISTRADOR'}
-                      </span>
-                      <span className="font-mono text-white font-bold">{adminSession.email}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-mono text-emerald-300">
-                        Margen activo: +{adminSession.defaultMarkupPercent}%
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
-                          adminSession.storageMode === 'firestore'
-                            ? 'bg-sky-500/15 text-sky-300 border border-sky-400/30'
-                            : 'bg-amber-500/15 text-amber-300 border border-amber-400/30'
-                        }`}
-                      >
-                        {adminSession.storageMode === 'firestore'
-                          ? 'Persistencia Firestore Activa'
-                          : 'Modo Catálogo Base + /tmp (configura FIREBASE_ADMIN_* en Vercel para guardar ediciones entre reinicios)'}
-                      </span>
-                    </div>
-                    <div className="text-slate-300">
-                      Corte actual: <strong>{adminSession.weekLabel}</strong>
-                      {adminSession.updatedBy && ` · ${adminSession.updatedBy}`}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdminSession(null);
-                      setSuccessMsg(null);
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-slate-300 cursor-pointer"
-                  >
-                    Bloquear panel
-                  </button>
                 </div>
+              )}
 
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { id: 'inventory', label: `Costos & Venta +${adminSession.defaultMarkupPercent}% (${adminSession.items.length})`, icon: Package },
-                    { id: 'upload', label: 'Actualizar Excel Semanal', icon: FileSpreadsheet },
-                    { id: 'keys', label: `Claves de Clientes (${adminSession.clientKeys.length})`, icon: KeyRound },
-                    ...(adminSession.isOwner
-                      ? [{ id: 'admins', label: `Administradores (${adminSession.adminEmails.length})`, icon: Users }]
-                      : []),
-                  ].map((tab) => {
-                    const TabIcon = tab.icon;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setAdminSubTab(tab.id as any)}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition-all ${
-                          adminSubTab === tab.id
-                            ? 'bg-sky-500 text-slate-950'
-                            : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'
-                        }`}
-                      >
-                        <TabIcon className="w-4 h-4" />
-                        <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* TAB 1: TABLA ADMIN CON COSTO + GANANCIA +35% + VENTA */}
-                {adminSubTab === 'inventory' && (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                      <div className="md:col-span-6 relative">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Buscar SKU, modelo, marca o especificación..."
-                          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
-                        />
-                      </div>
-                      <div className="md:col-span-3">
-                        <select
-                          value={brandFilter}
-                          onChange={(e) => setBrandFilter(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
-                        >
-                          <option value="ALL">Todas las marcas ({availableBrands.length})</option>
-                          {availableBrands.map((b) => (
-                            <option key={b} value={b}>{b}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="md:col-span-3">
-                        <select
-                          value={categoryFilter}
-                          onChange={(e) => setCategoryFilter(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none focus:border-sky-400"
-                        >
-                          <option value="ALL">Todas las categorías ({availableCategories.length})</option>
-                          {availableCategories.map((c) => (
-                            <option key={c} value={c}>{c}</option>
-                          ))}
-                        </select>
-                      </div>
+              {/* TAB 2: CLAVES PARA CLIENTES (SIMPLIFICADO) */}
+              {adminSubTab === 'keys' && (
+                <div className="space-y-5">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-black/40 border border-white/10 space-y-4">
+                    <div className="text-xs font-bold text-sky-300">
+                      Crear clave para un cliente (muestra disponibilidad y precio final +{adminSession.defaultMarkupPercent}%)
                     </div>
-
-                    <div className="text-[11px] font-mono text-slate-400">
-                      Mostrando <strong className="text-white">{filteredItems.length}</strong> de {adminSession.items.length} productos · Nota: Precio Venta = Costo Mayorista + {adminSession.defaultMarkupPercent}% de ganancia
-                    </div>
-
-                    <div className="overflow-x-auto rounded-2xl border border-white/10 bg-black/40">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="border-b border-white/10 bg-white/[0.03] text-slate-300 font-mono uppercase text-[11px]">
-                            <th scope="col" className="p-3.5">Marca / Cat.</th>
-                            <th scope="col" className="p-3.5">SKU</th>
-                            <th scope="col" className="p-3.5">Producto &amp; Especificaciones Técnicas</th>
-                            <th scope="col" className="p-3.5">Stock</th>
-                            <th scope="col" className="p-3.5">Costo Mayor USD</th>
-                            <th scope="col" className="p-3.5">Ganancia (+{adminSession.defaultMarkupPercent}%)</th>
-                            <th scope="col" className="p-3.5">Venta Final USD</th>
-                            <th scope="col" className="p-3.5">Estado</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                          {(filteredItems as AdminInventoryItem[]).map((item) => (
-                            <tr key={item.id} className="hover:bg-white/[0.02]">
-                              <td className="p-3.5 align-top">
-                                <div className="font-mono font-bold text-sky-300">{item.brand}</div>
-                                <div className="text-[10px] text-slate-400">{item.category}</div>
-                              </td>
-                              <td className="p-3.5 font-mono text-slate-400 align-top whitespace-nowrap">{item.sku}</td>
-                              <td className="p-3.5 align-top min-w-[260px]">
-                                <div className="font-bold text-white">{item.model}</div>
-                                {item.specs && (
-                                  <div className="text-[11px] text-slate-300 mt-1 leading-relaxed">{item.specs}</div>
-                                )}
-                                {item.notes && (
-                                  <div className="inline-block mt-1.5 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[10px] font-mono text-amber-300">
-                                    {item.notes}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="p-3.5 font-mono font-bold text-white align-top">{item.stockQty}</td>
-                              <td className="p-3.5 font-mono text-slate-300 align-top whitespace-nowrap">
-                                {item.wholesalePriceUsd !== null ? `$${item.wholesalePriceUsd.toFixed(2)}` : 'Obsequio'}
-                              </td>
-                              <td className="p-3.5 font-mono text-amber-300 align-top whitespace-nowrap">
-                                {item.profitUsd !== null ? `+$${item.profitUsd.toFixed(2)}` : '—'}
-                              </td>
-                              <td className="p-3.5 font-mono font-black text-emerald-300 align-top whitespace-nowrap">
-                                {item.salePriceUsd !== null ? `$${item.salePriceUsd.toFixed(2)}` : 'Obsequio'}
-                              </td>
-                              <td className="p-3.5 align-top whitespace-nowrap">
-                                <span
-                                  className={`inline-flex px-2.5 py-1 rounded-full border text-[10px] font-mono font-bold ${availabilityBadgeStyle(
-                                    item.availabilityStatus
-                                  )}`}
-                                >
-                                  {item.availabilityStatus}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-
-                {/* TAB 2: CARGA SEMANAL EXCEL / CSV */}
-                {adminSubTab === 'upload' && (
-                  <div className="space-y-4 p-5 rounded-2xl bg-black/40 border border-white/10">
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                      <div>
-                        <label className="block text-xs font-mono text-slate-300 mb-1.5">Etiqueta de Corte</label>
-                        <input
-                          type="text"
-                          value={weekLabelInput}
-                          onChange={(e) => setWeekLabelInput(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-mono text-slate-300 mb-1.5">% Ganancia Automática</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="300"
-                          value={importMarkupPercent}
-                          onChange={(e) => setImportMarkupPercent(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs font-mono text-emerald-300"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-mono text-slate-300 mb-1.5">Modo de Publicación</label>
-                        <select
-                          value={importMode}
-                          onChange={(e) => setImportMode(e.target.value as 'replace' | 'merge')}
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
-                        >
-                          <option value="replace">Reemplazar todo el corte semanal</option>
-                          <option value="merge">Fusionar / actualizar por SKU</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-mono text-slate-300 mb-1.5">Subir archivo CSV / TSV</label>
-                        <label className="w-full px-3.5 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-xs font-bold text-sky-300 inline-flex items-center justify-center gap-2 cursor-pointer">
-                          <Upload className="w-4 h-4" />
-                          <span>Seleccionar .CSV / .TSV</span>
-                          <input type="file" accept=".csv,.tsv,.txt" onChange={handleCsvFileUpload} className="hidden" />
-                        </label>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-mono text-slate-300 mb-1.5">
-                        Copia y pega desde el Excel semanal del mayorista (CATEGORIA · CÓDIGO · FABRICANTE · DESCRIPCIÓN · STOCK · PRECIO NOTA DE ENTREGA); el sistema suma automáticamente +{importMarkupPercent || 35}% al costo:
-                      </label>
-                      <textarea
-                        rows={7}
-                        value={rawImportText}
-                        onChange={(e) => setRawImportText(e.target.value)}
-                        placeholder={`CATEGORIA\tCODIGO\tFABRICANTE\tDESCRIPCION\tSTOCK\tPRECIO $ NOTA DE ENTREGA\nIMPRESORA\tHPC-4SB24A-AKY\tHP\tHP Smart Tank 530\t135\t218.93`}
-                        className="w-full p-3.5 rounded-xl bg-black/70 border border-white/15 text-xs font-mono text-slate-200 outline-none focus:border-sky-400"
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-xs font-mono text-sky-300">
-                        Filas válidas detectadas: <strong>{parsedPreviewRows.length}</strong> (se calculará Venta = Costo + {importMarkupPercent || 35}%)
-                      </span>
-                      <button
-                        type="button"
-                        disabled={loading || parsedPreviewRows.length === 0}
-                        onClick={handlePublishWeeklyInventory}
-                        className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-400 hover:brightness-110 disabled:opacity-40 text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
-                      >
-                        <RefreshCw className="w-4 h-4" />
-                        <span>{loading ? 'Publicando...' : 'Publicar Inventario en Tiempo Real'}</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* TAB 3: CLAVES PARA CLIENTES */}
-                {adminSubTab === 'keys' && (
-                  <div className="space-y-5">
-                    <div className="p-5 rounded-2xl bg-black/40 border border-white/10 space-y-4">
-                      <div className="text-xs font-mono font-bold uppercase text-sky-300">
-                        Generar Código Encriptado AES-256 para Cliente Específico (Inventario con +35% Agregado)
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                        <input
-                          type="text"
-                          value={newKeyClientName}
-                          onChange={(e) => setNewKeyClientName(e.target.value)}
-                          placeholder="Nombre del cliente *"
-                          className="px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
-                        />
-                        <input
-                          type="text"
-                          value={newKeyCompany}
-                          onChange={(e) => setNewKeyCompany(e.target.value)}
-                          placeholder="Empresa (opcional)"
-                          className="px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
-                        />
-                        <input
-                          type="text"
-                          value={newKeyCustomCode}
-                          onChange={(e) => setNewKeyCustomCode(e.target.value.toUpperCase())}
-                          placeholder="Alias manual (dejar vacío = Encriptado)"
-                          className="px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs font-mono text-white uppercase"
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          value={newKeyExpiresDays}
-                          onChange={(e) => setNewKeyExpiresDays(e.target.value)}
-                          placeholder="Días vigencia (0=sin venc.)"
-                          className="px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
-                        />
-                        <button
-                          type="button"
-                          disabled={loading || !newKeyClientName.trim()}
-                          onClick={() =>
-                            handleManageKey({
-                              action: 'create',
-                              clientName: newKeyClientName,
-                              company: newKeyCompany,
-                              customCode: newKeyCustomCode,
-                              expiresDays: Number(newKeyExpiresDays) || 0,
-                              showExactQty: newKeyShowExactQty,
-                              allowSalePrice: newKeyAllowSalePrice,
-                            })
-                          }
-                          className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-black text-xs uppercase inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <Plus className="w-4 h-4" />
-                          <span>Generar Código Encriptado</span>
-                        </button>
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row gap-4">
-                        <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={newKeyShowExactQty}
-                            onChange={(e) => setNewKeyShowExactQty(e.target.checked)}
-                          />
-                          <span>Mostrar cantidad exacta de unidades en stock</span>
-                        </label>
-
-                        <label className="inline-flex items-center gap-2 text-xs text-emerald-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={newKeyAllowSalePrice}
-                            onChange={(e) => setNewKeyAllowSalePrice(e.target.checked)}
-                          />
-                          <span>Incluir Precio Final USD (ya con +{adminSession.defaultMarkupPercent}% ganancia agregada; nunca muestra costo mayorista)</span>
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      {adminSession.clientKeys.map((k) => (
-                        <div
-                          key={k.id}
-                          className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                        >
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono font-black text-xs sm:text-sm text-sky-300 break-all">
-                                {k.code}
-                              </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                                  k.active
-                                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
-                                    : 'bg-rose-500/15 text-rose-300 border border-rose-400/30'
-                                }`}
-                              >
-                                {k.active ? 'ACTIVA' : 'REVOCADA'}
-                              </span>
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/5 border border-white/10 text-slate-300">
-                                {k.allowSalePrice ? `Disponibilidad + PVP (+${adminSession.defaultMarkupPercent}%)` : 'Solo Disponibilidad'}
-                              </span>
-                              <span className="text-white font-bold">{k.clientName}</span>
-                              {k.company && <span className="text-slate-400">· {k.company}</span>}
-                            </div>
-                            <div className="text-[11px] font-mono text-slate-400">
-                              Creada por {k.createdBy} · Usos: {k.usesCount}
-                              {k.expiresAt ? ` · Vence: ${new Date(k.expiresAt).toLocaleDateString('es-VE')}` : ' · Sin vencimiento'}
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => copyClientInvite(k)}
-                              className="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              {copiedId === k.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                              <span>{copiedId === k.id ? 'Copiado' : 'Copiar invitación'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleManageKey({ action: 'toggle', id: k.id })}
-                              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 cursor-pointer"
-                            >
-                              {k.active ? 'Desactivar' : 'Reactivar'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleManageKey({ action: 'delete', id: k.id })}
-                              className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
-                              title="Eliminar clave"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* TAB 4: ADMINISTRADORES AUTORIZADOS */}
-                {adminSubTab === 'admins' && adminSession.isOwner && (
-                  <div className="p-5 rounded-2xl bg-black/40 border border-white/10 space-y-4">
-                    <div className="text-xs font-mono font-bold uppercase text-emerald-300">
-                      Administradores Autorizados para Precios Mayoristas &amp; Claves
-                    </div>
-                    <div className="flex flex-col sm:flex-row gap-2.5 max-w-xl">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <input
-                        type="email"
-                        value={newAdminEmail}
-                        onChange={(e) => setNewAdminEmail(e.target.value)}
-                        placeholder="correo.administrador@gmail.com"
-                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
+                        type="text"
+                        value={newKeyClientName}
+                        onChange={(e) => setNewKeyClientName(e.target.value)}
+                        placeholder="Nombre del cliente *"
+                        className="px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        value={newKeyCompany}
+                        onChange={(e) => setNewKeyCompany(e.target.value)}
+                        placeholder="Empresa (opcional)"
+                        className="px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
                       />
                       <button
                         type="button"
-                        disabled={loading || !newAdminEmail.includes('@')}
-                        onClick={() => handleManageAdminEmail('add', newAdminEmail)}
-                        className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs uppercase inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        disabled={loading || !newKeyClientName.trim()}
+                        onClick={() =>
+                          handleManageKey({
+                            action: 'create',
+                            clientName: newKeyClientName,
+                            company: newKeyCompany,
+                            customCode: newKeyCustomCode,
+                            expiresDays: Number(newKeyExpiresDays) || 0,
+                            showExactQty: newKeyShowExactQty,
+                            allowSalePrice: newKeyAllowSalePrice,
+                          })
+                        }
+                        className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-black text-xs uppercase inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <UserPlus className="w-4 h-4" />
-                        <span>Autorizar Correo</span>
+                        <Plus className="w-4 h-4" />
+                        <span>Crear Clave</span>
                       </button>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      {adminSession.adminEmails.map((em) => (
-                        <div
-                          key={em}
-                          className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-slate-200 flex items-center gap-2"
-                        >
-                          <span>{em}</span>
-                          {em !== 'heczaroficial@gmail.com' && (
-                            <button
-                              type="button"
-                              onClick={() => handleManageAdminEmail('remove', em)}
-                              className="text-rose-400 hover:text-rose-300 cursor-pointer"
-                              title="Quitar acceso"
-                            >
-                              ×
-                            </button>
-                          )}
+                    <details className="text-xs text-slate-300">
+                      <summary className="cursor-pointer text-slate-400 hover:text-white select-none">
+                        Opciones avanzadas (vencimiento, alias, precios)
+                      </summary>
+                      <div className="mt-3 pt-3 border-t border-white/10 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <input
+                            type="text"
+                            value={newKeyCustomCode}
+                            onChange={(e) => setNewKeyCustomCode(e.target.value.toUpperCase())}
+                            placeholder="Alias manual (vacío = encriptado automático)"
+                            className="px-3.5 py-2 rounded-xl bg-black/60 border border-white/15 text-xs font-mono text-white uppercase"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            value={newKeyExpiresDays}
+                            onChange={(e) => setNewKeyExpiresDays(e.target.value)}
+                            placeholder="Días vigencia (0 = sin vencimiento)"
+                            className="px-3.5 py-2 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
+                          />
                         </div>
-                      ))}
+                        <div className="flex flex-col sm:flex-row gap-4">
+                          <label className="inline-flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={newKeyShowExactQty}
+                              onChange={(e) => setNewKeyShowExactQty(e.target.checked)}
+                            />
+                            <span>Mostrar cantidad exacta en stock</span>
+                          </label>
+                          <label className="inline-flex items-center gap-2 text-emerald-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={newKeyAllowSalePrice}
+                              onChange={(e) => setNewKeyAllowSalePrice(e.target.checked)}
+                            />
+                            <span>Mostrar precio de venta (+{adminSession.defaultMarkupPercent}%)</span>
+                          </label>
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {adminSession.clientKeys.map((k) => (
+                      <div
+                        key={k.id}
+                        className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-white">{k.clientName}</span>
+                            {k.company && <span className="text-slate-400">· {k.company}</span>}
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                k.active
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
+                                  : 'bg-rose-500/15 text-rose-300 border border-rose-400/30'
+                              }`}
+                            >
+                              {k.active ? 'ACTIVA' : 'PAUSADA'}
+                            </span>
+                          </div>
+                          <div className="font-mono text-[11px] text-sky-300 break-all">{k.code}</div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => copyClientInvite(k)}
+                            className="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedId === k.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{copiedId === k.id ? 'Copiado' : 'Copiar link'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleManageKey({ action: 'toggle', id: k.id })}
+                            className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 cursor-pointer"
+                          >
+                            {k.active ? 'Pausar' : 'Activar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleManageKey({ action: 'delete', id: k.id })}
+                            className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
+                            title="Eliminar clave"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: SUBIR EXCEL */}
+              {adminSubTab === 'upload' && (
+                <div className="space-y-4 p-5 rounded-2xl bg-black/40 border border-white/10">
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1.5">Nombre del corte</label>
+                      <input
+                        type="text"
+                        value={weekLabelInput}
+                        onChange={(e) => setWeekLabelInput(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1.5">% Ganancia</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="300"
+                        value={importMarkupPercent}
+                        onChange={(e) => setImportMarkupPercent(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs font-mono text-emerald-300"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1.5">Modo</label>
+                      <select
+                        value={importMode}
+                        onChange={(e) => setImportMode(e.target.value as 'replace' | 'merge')}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
+                      >
+                        <option value="replace">Reemplazar lista</option>
+                        <option value="merge">Actualizar por SKU</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1.5">Subir archivo CSV / TSV</label>
+                      <label className="w-full px-3.5 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-xs font-bold text-sky-300 inline-flex items-center justify-center gap-2 cursor-pointer">
+                        <Upload className="w-4 h-4" />
+                        <span>Elegir archivo</span>
+                        <input type="file" accept=".csv,.tsv,.txt" onChange={handleCsvFileUpload} className="hidden" />
+                      </label>
                     </div>
                   </div>
-                )}
-              </div>
-            )}
-          </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1.5">
+                      Pega las filas desde Excel (CATEGORIA · CÓDIGO · FABRICANTE · DESCRIPCIÓN · STOCK · PRECIO):
+                    </label>
+                    <textarea
+                      rows={6}
+                      value={rawImportText}
+                      onChange={(e) => setRawImportText(e.target.value)}
+                      placeholder={`CATEGORIA\tCODIGO\tFABRICANTE\tDESCRIPCION\tSTOCK\tPRECIO\nIMPRESORA\tHPC-4SB24A-AKY\tHP\tHP Smart Tank 530\t135\t218.93`}
+                      className="w-full p-3.5 rounded-xl bg-black/70 border border-white/15 text-xs font-mono text-slate-200 outline-none focus:border-sky-400"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs font-mono text-sky-300">
+                      Productos detectados: <strong>{parsedPreviewRows.length}</strong> (+{importMarkupPercent || 35}%)
+                    </span>
+                    <button
+                      type="button"
+                      disabled={loading || parsedPreviewRows.length === 0}
+                      onClick={handlePublishWeeklyInventory}
+                      className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-400 hover:brightness-110 disabled:opacity-40 text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      <span>{loading ? 'Guardando...' : 'Publicar Lista'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 4: ADMINISTRADORES */}
+              {adminSubTab === 'admins' && adminSession.isOwner && (
+                <div className="p-5 rounded-2xl bg-black/40 border border-white/10 space-y-4">
+                  <div className="text-xs font-bold text-emerald-300">
+                    Correos autorizados como Administradores
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2.5 max-w-xl">
+                    <input
+                      type="email"
+                      value={newAdminEmail}
+                      onChange={(e) => setNewAdminEmail(e.target.value)}
+                      placeholder="correo@gmail.com"
+                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/15 text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={loading || !newAdminEmail.includes('@')}
+                      onClick={() => handleManageAdminEmail('add', newAdminEmail)}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-xs uppercase inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Agregar</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {adminSession.adminEmails.map((em) => (
+                      <div
+                        key={em}
+                        className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-slate-200 flex items-center gap-2"
+                      >
+                        <span>{em}</span>
+                        {em !== 'heczaroficial@gmail.com' && (
+                          <button
+                            type="button"
+                            onClick={() => handleManageAdminEmail('remove', em)}
+                            className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                            title="Quitar acceso"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
+
+        {/* PRESENTACIÓN INSTITUCIONAL, MARCAS Y STACK DE PROGRAMACIÓN ABAJO (PARA NO ESTORBAR AL ENTRAR) */}
+        <RamaxAllianceSection embedded compact />
       </main>
     </div>
   );

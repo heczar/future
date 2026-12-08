@@ -18,6 +18,19 @@ export function extractClientIp(req: any): string {
     .trim();
 }
 
+function formatTurnstileFailure(codes: string[]): string {
+  if (codes.includes("invalid-input-secret")) {
+    return "Error de configuración del servidor Cloudflare Turnstile (invalid-input-secret). Contacta al administrador.";
+  }
+  if (codes.includes("timeout-or-duplicate")) {
+    return "La verificación de Cloudflare expiró o ya fue usada. Esperando nueva verificación automática...";
+  }
+  if (codes.length > 0) {
+    return `La verificación humana de Cloudflare Turnstile no fue válida (${codes.join(", ")}). Intenta nuevamente.`;
+  }
+  return "La verificación humana de Cloudflare Turnstile no fue válida. Intenta nuevamente.";
+}
+
 export async function verifyTurnstileToken(
   tokenRaw: unknown,
   remoteIp?: string
@@ -34,7 +47,7 @@ export async function verifyTurnstileToken(
       ok: false,
       configured: true,
       statusCode: 400,
-      error: "Falta el token de verificación humana Cloudflare Turnstile.",
+      error: "Espera unos segundos a que complete la verificación de Cloudflare Turnstile.",
     };
   }
 
@@ -55,16 +68,23 @@ export async function verifyTurnstileToken(
 
     const verifyJson = (await verifyRes.json()) as {
       success?: boolean;
+      hostname?: string;
       "error-codes"?: string[];
     };
 
     if (!verifyJson.success) {
+      const codes = Array.isArray(verifyJson["error-codes"]) ? verifyJson["error-codes"] : [];
+      console.warn("[TURNSTILE VERIFY FAILED]", {
+        codes,
+        hostname: verifyJson.hostname || "",
+        hasRemoteIp: Boolean(remoteIp),
+      });
       return {
         ok: false,
         configured: true,
         statusCode: 403,
-        error: "La verificación humana de Cloudflare Turnstile no fue válida. Intenta nuevamente.",
-        codes: verifyJson["error-codes"] || [],
+        error: formatTurnstileFailure(codes),
+        codes,
       };
     }
 
@@ -75,7 +95,7 @@ export async function verifyTurnstileToken(
       ok: false,
       configured: true,
       statusCode: 500,
-      error: "Error verificando Cloudflare Turnstile.",
+      error: "No se pudo conectar con Cloudflare Turnstile. Reintenta en unos segundos.",
     };
   }
 }
