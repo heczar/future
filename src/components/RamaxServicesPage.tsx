@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1647,91 +1648,120 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
         )}
       </main>
 
-      {/* MODAL DE VISTA AMPLIADA DE FOTO Y REFERENCIA WEB */}
-      {previewItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setPreviewItem(null)}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm p-4 flex items-center justify-center"
-        >
+      {/* MODAL DE VISTA AMPLIADA DE FOTO Y REFERENCIA WEB (EN PORTAL SOBRE document.body PARA EVITAR transform DE #root) */}
+      {previewItem &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-3xl bg-[#0A1120] border border-sky-500/35 p-5 sm:p-6 space-y-4 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setPreviewItem(null)}
+            className="fixed inset-0 z-[999] bg-black/80 backdrop-blur-sm p-3 sm:p-5 flex items-center justify-center overflow-y-auto"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <div className="text-[11px] font-mono font-bold text-sky-300 uppercase">
-                  {previewItem.brand} · {previewItem.category} · {previewItem.sku}
-                </div>
-                <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
-                  {previewItem.model}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewItem(null)}
-                aria-label="Cerrar vista"
-                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="w-full h-56 sm:h-64 rounded-2xl bg-white p-4 flex items-center justify-center overflow-hidden">
-              {previewItem.imageUrl ? (
-                <img
-                  src={previewItem.imageUrl}
-                  alt={previewItem.model}
-                  className="max-w-full max-h-full object-contain"
-                />
-              ) : (
-                <div className="text-center text-slate-400 space-y-1">
-                  <Package className="w-10 h-10 mx-auto" />
-                  <div className="text-xs font-mono">Sin foto en el archivo Excel</div>
-                </div>
-              )}
-            </div>
-
-            {previewItem.specs && (
-              <p className="text-xs text-slate-300 leading-relaxed">{previewItem.specs}</p>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
-              {adminSession && 'wholesalePriceUsd' in previewItem ? (
-                <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
-                  <span className="text-slate-300">
-                    Neto: {previewItem.wholesalePriceUsd !== null ? `$${previewItem.wholesalePriceUsd.toFixed(2)}` : 'Obsequio'}
-                  </span>
-                  {previewItem.profitUsd !== null && (
-                    <span className="text-amber-300">
-                      +{adminSession.defaultMarkupPercent}%: +${previewItem.profitUsd.toFixed(2)}
-                    </span>
-                  )}
-                  <span className="text-emerald-300 font-black">
-                    Cliente: {previewItem.salePriceUsd !== null ? `$${previewItem.salePriceUsd.toFixed(2)}` : 'Obsequio'}
-                  </span>
-                </div>
-              ) : (
-                typeof previewItem.salePriceUsd === 'number' && (
-                  <div className="text-sm font-mono font-black text-emerald-300">
-                    Precio USD: ${previewItem.salePriceUsd.toFixed(2)}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-[#0A1120] border border-sky-500/35 p-4 sm:p-6 space-y-4 shadow-2xl my-auto"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[11px] font-mono font-bold text-sky-300 uppercase">
+                    {previewItem.brand} · {previewItem.category} · {previewItem.sku}
                   </div>
-                )
-              )}
-              <a
-                href={buildProductWebSearchUrl(previewItem)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="ml-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Buscar Ficha en la Web</span>
-              </a>
+                  <h2 className="text-sm sm:text-base font-bold text-white leading-snug">
+                    {previewItem.model}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewItem(null)}
+                  aria-label="Cerrar vista"
+                  className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
+                <div className="w-36 h-36 sm:w-40 sm:h-40 shrink-0 rounded-2xl bg-white p-2.5 flex items-center justify-center overflow-hidden border border-white/20">
+                  {previewItem.imageUrl ? (
+                    <img
+                      src={previewItem.imageUrl}
+                      alt={previewItem.model}
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <div className="text-center text-slate-400 space-y-1 px-2">
+                      <Package className="w-8 h-8 mx-auto" />
+                      <div className="text-[11px] font-mono">Sin foto en Excel</div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-3 w-full">
+                  {previewItem.specs && (
+                    <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                      {previewItem.specs}
+                    </p>
+                  )}
+
+                  {previewItem.notes && (
+                    <div className="inline-block px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/30 text-[11px] font-mono text-amber-300">
+                      {previewItem.notes}
+                    </div>
+                  )}
+
+                  {adminSession && 'wholesalePriceUsd' in previewItem ? (
+                    <div className="p-2.5 rounded-xl bg-black/50 border border-white/10 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono">
+                      <span className="text-slate-300">
+                        Neto: {previewItem.wholesalePriceUsd !== null ? `$${previewItem.wholesalePriceUsd.toFixed(2)}` : 'Obsequio'}
+                      </span>
+                      {previewItem.profitUsd !== null && (
+                        <span className="text-amber-300">
+                          +{adminSession.defaultMarkupPercent}%: +${previewItem.profitUsd.toFixed(2)}
+                        </span>
+                      )}
+                      <span className="text-emerald-300 font-black">
+                        Cliente: {previewItem.salePriceUsd !== null ? `$${previewItem.salePriceUsd.toFixed(2)}` : 'Obsequio'}
+                      </span>
+                    </div>
+                  ) : (
+                    typeof previewItem.salePriceUsd === 'number' && (
+                      <div className="text-sm font-mono font-black text-emerald-300">
+                        Precio USD: ${previewItem.salePriceUsd.toFixed(2)}
+                      </div>
+                    )
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {clientSession && !adminSession && (
+                      <a
+                        href={buildPublicWhatsappUrl(
+                          `Hola Inversiones Ramax Service C.A. × FUTURA 👋 (Clave ${clientSession.keyCode}). Solicito cotización: ${previewItem.brand} — ${previewItem.model} (SKU: ${previewItem.sku}).`
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Cotizar</span>
+                      </a>
+                    )}
+                    <a
+                      href={buildProductWebSearchUrl(previewItem)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs uppercase cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Buscar Ficha en la Web</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
