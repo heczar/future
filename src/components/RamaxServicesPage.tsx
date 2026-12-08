@@ -304,7 +304,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
 
   const [weekLabelInput, setWeekLabelInput] = useState(() => {
     const d = new Date();
-    return `Lista ${d.toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' })} (+35%)`;
+    return `Lista ${d.toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' })}`;
   });
   const [importMarkupPercent, setImportMarkupPercent] = useState('35');
   const [importMode, setImportMode] = useState<'replace' | 'merge'>('replace');
@@ -786,8 +786,12 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
             <span>{portalStatus?.summary.totalItems || 181} SKUs</span>
             <span>·</span>
             <span>{portalStatus?.summary.brands.length || 20} Marcas</span>
-            <span>·</span>
-            <span className="text-emerald-300 font-bold">+35%</span>
+            {adminSession && (
+              <>
+                <span>·</span>
+                <span className="text-emerald-300 font-bold">+{adminSession.defaultMarkupPercent}% Admin</span>
+              </>
+            )}
           </div>
         </nav>
 
@@ -809,7 +813,9 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                 <span>Portal Seguro Cloudflare</span>
               </div>
               <h1 className="text-lg sm:text-2xl font-display font-black text-white">
-                Inventario Ramax Services (+35%)
+                {adminSession
+                  ? `Inventario Ramax Services (+${adminSession.defaultMarkupPercent}% Admin)`
+                  : 'Inventario Ramax Services'}
               </h1>
               <p className="text-xs text-slate-300">
                 Catálogo en tiempo real ({portalStatus?.summary.totalItems || 181} productos · {portalStatus?.summary.brands.length || 20} marcas).
@@ -951,7 +957,7 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                             ? 'Entrando al panel...'
                             : !isTurnstileReady
                               ? 'Esperando verificación Cloudflare...'
-                              : 'Entrar al Inventario (+35%) y Claves'}
+                              : 'Entrar al Panel Administrador'}
                         </span>
                       </button>
                     </div>
@@ -1287,9 +1293,9 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
                           <th scope="col" className="p-3.5">SKU</th>
                           <th scope="col" className="p-3.5">Producto &amp; Especificaciones</th>
                           <th scope="col" className="p-3.5">Stock</th>
-                          <th scope="col" className="p-3.5">Costo USD</th>
-                          <th scope="col" className="p-3.5">+{adminSession.defaultMarkupPercent}%</th>
-                          <th scope="col" className="p-3.5">Venta USD</th>
+                          <th scope="col" className="p-3.5">Costo Neto USD</th>
+                          <th scope="col" className="p-3.5">Ganancia (+{adminSession.defaultMarkupPercent}%)</th>
+                          <th scope="col" className="p-3.5">Venta Final USD</th>
                           <th scope="col" className="p-3.5">Ref.</th>
                         </tr>
                       </thead>
@@ -1692,10 +1698,26 @@ export default function RamaxServicesPage({ onBackToApp, embeddedInApp = false }
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
-              {typeof previewItem.salePriceUsd === 'number' && (
-                <div className="text-sm font-mono font-black text-emerald-300">
-                  Precio USD: ${previewItem.salePriceUsd.toFixed(2)}
+              {adminSession && 'wholesalePriceUsd' in previewItem ? (
+                <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+                  <span className="text-slate-300">
+                    Neto: {previewItem.wholesalePriceUsd !== null ? `$${previewItem.wholesalePriceUsd.toFixed(2)}` : 'Obsequio'}
+                  </span>
+                  {previewItem.profitUsd !== null && (
+                    <span className="text-amber-300">
+                      +{adminSession.defaultMarkupPercent}%: +${previewItem.profitUsd.toFixed(2)}
+                    </span>
+                  )}
+                  <span className="text-emerald-300 font-black">
+                    Cliente: {previewItem.salePriceUsd !== null ? `$${previewItem.salePriceUsd.toFixed(2)}` : 'Obsequio'}
+                  </span>
                 </div>
+              ) : (
+                typeof previewItem.salePriceUsd === 'number' && (
+                  <div className="text-sm font-mono font-black text-emerald-300">
+                    Precio USD: ${previewItem.salePriceUsd.toFixed(2)}
+                  </div>
+                )
               )}
               <a
                 href={buildProductWebSearchUrl(previewItem)}

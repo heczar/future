@@ -58,6 +58,10 @@ interface RamaxPortalStore {
 }
 
 const OWNER_EMAIL = "heczaroficial@gmail.com";
+const DEFAULT_RAMAX_ADMIN_EMAILS = [
+  OWNER_EMAIL,
+  "inversionesramaxserviceca@gmail.com",
+];
 const DEFAULT_FIREBASE_DB_ID = "ai-studio-940ee2eb-eba9-4b19-a623-7185c5a75909";
 const FIREBASE_WEB_API_KEY = (
   process.env.VITE_FIREBASE_API_KEY ||
@@ -66,7 +70,7 @@ const FIREBASE_WEB_API_KEY = (
 ).trim();
 
 const STORE_DOC_COLLECTION = "ramax_portal";
-const STORE_DOC_ID = "state_v4_dic2026";
+const STORE_DOC_ID = "state_v5_dic2026";
 const SEED_IMAGE_BY_SKU = new Map<string, string>(
   INITIAL_RAMAX_SEED_ROWS.filter((r) => Boolean(r.imageUrl)).map((r) => [r.sku, r.imageUrl!])
 );
@@ -118,14 +122,14 @@ function buildSeedCatalogItems(): RamaxInventoryItem[] {
 
 function createDefaultStore(): RamaxPortalStore {
   return {
-    weekLabel: "Lista Mayorista Diciembre 2026 (+35% Ganancia)",
+    weekLabel: "Lista Oficial Diciembre 2026",
     updatedAt: "2026-12-08T14:00:00.000Z",
     updatedBy: "Lista Oficial Diciembre 2026 (181 SKUs)",
     defaultMarkupPercent: DEFAULT_MARKUP_PERCENT,
     items: buildSeedCatalogItems(),
     clientKeys: [],
     revokedKeyIds: [],
-    adminEmails: [OWNER_EMAIL],
+    adminEmails: [...DEFAULT_RAMAX_ADMIN_EMAILS],
   };
 }
 
@@ -195,13 +199,13 @@ async function getFirestoreDb(): Promise<any | null> {
 
 function getLocalFilePath(): string {
   if (process.env.VERCEL || process.platform !== "win32") {
-    return "/tmp/ramax_portal_store_v4.json";
+    return "/tmp/ramax_portal_store_v5.json";
   }
   const dataDir = path.resolve(process.cwd(), ".data");
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
-  return path.join(dataDir, "ramax_portal_store_v4.json");
+  return path.join(dataDir, "ramax_portal_store_v5.json");
 }
 
 function sanitizeStore(raw: Partial<RamaxPortalStore> | null | undefined): RamaxPortalStore {
@@ -210,10 +214,13 @@ function sanitizeStore(raw: Partial<RamaxPortalStore> | null | undefined): Ramax
   const adminEmails = Array.isArray(raw.adminEmails)
     ? Array.from(
         new Set(
-          [OWNER_EMAIL, ...raw.adminEmails.map((e) => String(e || "").trim().toLowerCase())].filter(Boolean)
+          [
+            ...DEFAULT_RAMAX_ADMIN_EMAILS,
+            ...raw.adminEmails.map((e) => String(e || "").trim().toLowerCase()),
+          ].filter(Boolean)
         )
       )
-    : [OWNER_EMAIL];
+    : [...DEFAULT_RAMAX_ADMIN_EMAILS];
 
   const rawItems = Array.isArray(raw.items) && raw.items.length > 0 ? raw.items : base.items;
   const items = rawItems.map((it) => ({
@@ -393,7 +400,7 @@ function getEnvAdminEmails(): string[] {
 
 async function isAuthorizedAdmin(email: string, uid: string, store: RamaxPortalStore): Promise<boolean> {
   const normalized = email.toLowerCase();
-  if (normalized === OWNER_EMAIL) return true;
+  if (DEFAULT_RAMAX_ADMIN_EMAILS.includes(normalized)) return true;
   if (getEnvAdminEmails().includes(normalized)) return true;
   if (store.adminEmails.some((e) => e.toLowerCase() === normalized)) return true;
 
@@ -600,7 +607,6 @@ export async function handleRamaxStatus(_req: Request, res: Response) {
       totalItems: store.items.length,
       availableItems: store.items.filter((i) => i.availabilityStatus !== "AGOTADO").length,
       brands,
-      defaultMarkupPercent: store.defaultMarkupPercent,
       weekLabel: store.weekLabel,
       updatedAt: store.updatedAt,
     },

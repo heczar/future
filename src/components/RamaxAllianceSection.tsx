@@ -297,7 +297,7 @@ export default function RamaxAllianceSection({
                 ¿Listo para consultar las 20 marcas y 181 productos en tiempo real?
               </div>
               <p className="text-xs text-slate-300">
-                Entra con tu código encriptado de cliente o con tu sesión administrativa (+35% y generador de claves).
+                Entra con tu código de cliente o con tu sesión administrativa autorizada.
               </p>
             </div>
             <button
