@@ -400,6 +400,7 @@ export const MASTERCLASS_SPE_MODULES = [
 
 export const RAMAX_ALLIANCE = {
   companyName: 'INVERSIONES RAMAX SERVICE, C.A.',
+  rif: 'J-5043971-6',
   tradeBrand: 'RMax Services',
   logoUrl: '/aliados/ramax_services_logo.jpg',
   registryOffice: 'Registro Mercantil Tercero del Estado Anzoátegui',

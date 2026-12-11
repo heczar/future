@@ -82,6 +82,9 @@ export default function RamaxAllianceSection({
               </p>
 
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-bold">
+                  RIF: {RAMAX_ALLIANCE.rif}
+                </span>
                 <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-200">
                   {RAMAX_ALLIANCE.registryOffice}
                 </span>

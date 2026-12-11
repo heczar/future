@@ -1231,7 +1231,7 @@ export async function handleRamaxClientQuoteRequest(req: Request, res: Response)
     validityDays: 7,
     paymentTerms: DEFAULT_PAYMENT_TERMS,
     deliveryTerms: DEFAULT_DELIVERY_TERMS,
-    companyRif: "",
+    companyRif: "J-5043971-6",
     adminNotes: "",
     source: "client_portal",
   };
@@ -1328,7 +1328,7 @@ export async function handleRamaxAdminQuotes(req: Request, res: Response) {
       validityDays,
       paymentTerms: String(req.body?.paymentTerms || DEFAULT_PAYMENT_TERMS).trim().slice(0, 300),
       deliveryTerms: String(req.body?.deliveryTerms || DEFAULT_DELIVERY_TERMS).trim().slice(0, 300),
-      companyRif: String(req.body?.companyRif || "").trim().toUpperCase().slice(0, 32),
+      companyRif: String(req.body?.companyRif || "J-5043971-6").trim().toUpperCase().slice(0, 32),
       adminNotes: String(req.body?.adminNotes || "").trim().slice(0, 500),
       source: "admin_direct",
     };

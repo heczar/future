@@ -352,8 +352,9 @@ export async function generateRamaxLegalQuotePdf(quote: PrintableQuoteData): Pro
       });
 
       const companyInfoWidth = rightBoxX - titleX - 10;
+      const effectiveRif = quote.companyRif || RAMAX_ALLIANCE.rif;
       const companyMeta = [
-        quote.companyRif ? `RIF: ${quote.companyRif} | Registro Mercantil 3ro Edo. Anzoategui` : 'Registro Mercantil Tercero del Estado Anzoategui',
+        `RIF: ${effectiveRif} | ${RAMAX_ALLIANCE.registryOffice}`,
         'Exp. N° 264-1333 - Tomo 207-A - N° 4 (Inscrita 16/10/2023)',
         'Domicilio Fiscal: Urb. Oropeza Castillo, Sector D3, Casa N# 140, Puerto La Cruz, Edo. Anzoategui.',
         'Clausula 3ra: Tecnologia, Computo, Impresoras, Plotters, Consumibles, Seguridad Ind., Publicidad y Sistemas.',
