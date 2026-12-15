@@ -4528,11 +4528,11 @@ export default function FuturaGeminiStudio({
         <main className="flex-1 min-h-0 flex flex-col min-w-0 bg-[#030408] relative overflow-hidden">
           <div 
             ref={chatScrollRef}
-            className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 md:px-8 py-4 sm:py-6 space-y-6 scroll-smooth flex flex-col overscroll-contain"
-            style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+            className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 lg:px-14 pt-6 sm:pt-9 pb-12 sm:pb-16 space-y-7 sm:space-y-9 scroll-smooth flex flex-col overscroll-contain"
+            style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', scrollbarGutter: 'stable' }}
           >
             {isZeroState ? (
-              <div className="flex-1 flex flex-col items-center justify-center min-h-[50vh] max-w-2xl mx-auto px-4 text-center my-auto animate-fadeIn select-none">
+              <div className="flex-1 flex flex-col items-center justify-center min-h-[54vh] w-full max-w-3xl mx-auto px-4 py-8 text-center my-auto animate-fadeIn select-none">
                 {/* Glowing Futura F Icon */}
                 <div className="relative group mb-5">
                   <div className="absolute -inset-6 bg-gradient-to-r from-brand-primary/30 via-cyan-500/30 to-purple-600/30 rounded-3xl blur-2xl opacity-75 group-hover:opacity-100 transition duration-700 animate-pulse pointer-events-none" />
@@ -4634,13 +4634,13 @@ export default function FuturaGeminiStudio({
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className={cn(
-                    "flex gap-3 max-w-4xl mx-auto items-start",
+                    "flex w-full max-w-5xl mx-auto gap-3.5 sm:gap-4 items-start",
                     isUser ? "flex-row-reverse" : "flex-row"
                   )}
                 >
                   {/* Avatar */}
                   <div className={cn(
-                    "w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border",
+                    "w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 border mt-0.5",
                     isUser 
                       ? "bg-purple-600/20 border-purple-500/40 text-purple-300"
                       : "bg-brand-primary/20 border-brand-primary/40 text-brand-primary shadow-md shadow-brand-primary/20"
@@ -4650,16 +4650,19 @@ export default function FuturaGeminiStudio({
 
                   {/* Message Bubble Content */}
                   <div className={cn(
-                    "space-y-2.5 min-w-0 max-w-[88%] sm:max-w-[82%]",
-                    isUser ? "items-end text-right" : "items-start text-left"
+                    "flex flex-col space-y-2.5 flex-1 min-w-0",
+                    isUser ? "items-end" : "items-start"
                   )}>
                     {/* Author & Timestamp */}
-                    <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
+                    <div className={cn(
+                      "flex items-center gap-2 text-[10.5px] font-mono text-slate-400 px-1",
+                      isUser ? "justify-end" : "justify-start"
+                    )}>
                       <span className={cn("font-bold uppercase tracking-wider", isUser ? "text-purple-400" : "text-brand-primary")}>
                         {isUser ? (profile?.name || 'Tú') : 'FUTURA Directora Creativa'}
                       </span>
-                      <span>·</span>
-                      <span>{msg.timestamp}</span>
+                      <span className="text-slate-600">·</span>
+                      <span className="tabular-nums text-slate-500">{msg.timestamp}</span>
                     </div>
 
                     {/* Attached Photo Preview */}
@@ -4668,7 +4671,7 @@ export default function FuturaGeminiStudio({
                         <img 
                           src={msg.attachedImage} 
                           alt="Referencia de diseño" 
-                          className="max-w-[260px] max-h-[220px] object-cover rounded-2xl group-hover:scale-105 transition-transform" 
+                          className="max-w-[280px] max-h-[240px] object-cover rounded-2xl group-hover:scale-105 transition-transform" 
                         />
                         <button
                           onClick={() => setZoomImage({ url: msg.attachedImage!, title: 'Imagen de Referencia', type: 'image' })}
@@ -4681,14 +4684,16 @@ export default function FuturaGeminiStudio({
 
                     {/* Message Body Bubble */}
                     <div className={cn(
-                      "p-4 rounded-2xl text-sm leading-relaxed whitespace-pre-line border shadow-lg font-sans",
+                      "rounded-2xl whitespace-pre-line border shadow-lg font-sans text-[0.94rem] sm:text-[0.97rem] leading-[1.7] [overflow-wrap:anywhere]",
                       isUser 
-                        ? "bg-purple-950/40 border-purple-500/30 text-white rounded-tr-sm"
+                        ? "max-w-[90%] sm:max-w-[78%] md:max-w-[70%] px-5 py-3.5 bg-purple-950/40 border-purple-500/30 text-white rounded-tr-sm text-left"
                         : msg.isQuotaWarning
-                          ? "bg-amber-950/20 border-amber-500/30 text-amber-200 rounded-tl-sm"
-                          : "bg-[#0b0d17] border-white/10 text-slate-200 rounded-tl-sm"
+                          ? "w-full px-5 sm:px-6 py-4 sm:py-5 bg-amber-950/20 border-amber-500/30 text-amber-200 rounded-tl-sm text-left"
+                          : "w-full px-5 sm:px-6 py-4 sm:py-5 bg-[#0b0e19]/80 border-white/[0.08] text-slate-100 rounded-tl-sm text-left backdrop-blur-sm"
                     )}>
-                      {cleanFuturaText(msg.text)}
+                      <div className={cn(!isUser && "max-w-[76ch] [text-wrap:pretty]")}>
+                        {cleanFuturaText(msg.text)}
+                      </div>
 
                       {/* Ficha Técnica: Paleta de Colores en vivo dentro del mensaje */}
                       {msg.activePalettePreview && msg.activePalettePreview.length > 0 && (
@@ -5607,7 +5612,7 @@ export default function FuturaGeminiStudio({
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="w-full max-w-xl mx-auto my-3"
+                className="w-full max-w-2xl mx-auto my-4"
               >
                 <GenerationProgressWithTips
                   generationType={briefingTarget}
@@ -5621,12 +5626,12 @@ export default function FuturaGeminiStudio({
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="flex items-center gap-3 p-3 rounded-2xl bg-[#0b0d17] border border-white/10 max-w-xs shadow-lg my-2"
+                className="w-full max-w-5xl mx-auto flex items-start gap-3.5 sm:gap-4 my-2"
               >
-                <div className="w-7 h-7 rounded-xl bg-brand-primary/20 border border-brand-primary/30 flex items-center justify-center text-brand-primary">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-brand-primary/20 border border-brand-primary/40 flex items-center justify-center text-brand-primary shrink-0">
                   <Sparkles className="w-4 h-4 animate-spin" />
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2 px-5 py-3.5 rounded-2xl rounded-tl-sm bg-[#0b0e19]/80 border border-white/[0.08] shadow-lg">
                   <span className="w-1.5 h-1.5 rounded-full bg-brand-primary animate-bounce [animation-delay:-0.3s]" />
                   <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-bounce [animation-delay:-0.15s]" />
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce" />
@@ -5639,8 +5644,8 @@ export default function FuturaGeminiStudio({
           {/* ───────────────────────────────────────────────────────────────── */}
           {/* GEMINI BOTTOM CAPSULE PROMPT BAR                                  */}
           {/* ───────────────────────────────────────────────────────────────── */}
-          <div className="shrink-0 p-3 sm:p-4 bg-gradient-to-t from-[#030408] via-[#05060e] to-transparent z-10">
-            <div className="max-w-3xl mx-auto space-y-2 relative">
+          <div className="shrink-0 px-4 sm:px-8 lg:px-14 pt-3 pb-3.5 sm:pb-5 bg-gradient-to-t from-[#030408] via-[#030408]/95 to-transparent z-10">
+            <div className="w-full max-w-5xl mx-auto space-y-2.5 relative">
               {/* Slash (/) Command Autocomplete Popover */}
               <AnimatePresence>
                 {slashFilterQuery !== null && (() => {
@@ -5830,7 +5835,7 @@ export default function FuturaGeminiStudio({
               )}
 
               {/* Gemini Rounded Capsule Input */}
-              <div className="relative flex items-center gap-2 bg-[#12141f]/95 border border-white/15 focus-within:border-cyan-500/60 rounded-full px-2.5 sm:px-3 py-1.5 sm:py-2 shadow-[0_8px_32px_rgba(0,0,0,0.6)] backdrop-blur-xl transition-all">
+              <div className="relative flex items-center gap-2.5 bg-[#111420]/95 border border-white/15 focus-within:border-cyan-500/60 rounded-[28px] px-3 sm:px-4 py-2 sm:py-2.5 shadow-[0_10px_36px_rgba(0,0,0,0.65)] backdrop-blur-xl transition-all">
                 {/* 📎 (+) Add Product Photo or Logo button */}
                 <input
                   type="file"
@@ -5871,7 +5876,7 @@ export default function FuturaGeminiStudio({
                     }
                   }}
                   placeholder="Escribe / para comandos (/infographic, /keepproduct...) o describe tu diseño..."
-                  className="flex-1 bg-transparent border-none text-white text-xs sm:text-sm focus:ring-0 outline-none resize-none max-h-32 min-h-[26px] py-1 px-1 sm:px-2 placeholder:text-slate-500 font-sans"
+                  className="flex-1 bg-transparent border-none text-white text-sm sm:text-[0.95rem] focus:ring-0 outline-none resize-none max-h-36 min-h-[28px] py-1.5 px-1.5 sm:px-2.5 leading-relaxed placeholder:text-slate-500 font-sans"
                   rows={1}
                 />
 
