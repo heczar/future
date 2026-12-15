@@ -82,6 +82,13 @@ import { buildClientPhotoFlyerPrompt } from '../services/flyerBackgroundEngine';
 import FlyerTemplateCatalogModal from './FlyerTemplateCatalogModal';
 import { FlyerTemplateItem } from '../constants/flyerCatalog';
 import CreditRechargeModal from './CreditRechargeModal';
+import {
+  DESIGN_COMMANDS,
+  DesignCommandId,
+  parseExplicitDesignCommands,
+  resolveDesignCommands,
+  hasNewFormatOrSeasonCommand
+} from '../services/designCommandsEngine';
 
 // Limpieza elegante de texto: elimina asteriscos dobles, caracteres markdown y filtraciones de metadatos internos
 export function cleanFuturaText(rawText: string): string {
@@ -303,7 +310,7 @@ export function isConversationalOrInformativeQuery(text: string): boolean {
 // Extractor robusto de nombre de marca cuando el cliente lo declara en el chat (Bilingüe ES / EN)
 export function extractDeclaredBrandFromInput(text: string): string {
   if (!text || typeof text !== 'string') return '';
-  const raw = text.trim();
+  const raw = parseExplicitDesignCommands(text).cleanedText || text.trim();
 
   // 0. Preguntas o signos de interrogación NUNCA son nombres de marca
   if (raw.includes('?') || raw.includes('¿')) {
@@ -462,6 +469,8 @@ export interface DeliverableAsset {
   mockupType?: string;
   // Copys
   copyText?: string;
+  // Intelligent Designer active commands
+  appliedCommands?: string[];
   // State
   isSavedToVault?: boolean;
   savedAt?: string;
@@ -1093,6 +1102,13 @@ export default function FuturaGeminiStudio({
   // Input area state
   const [inputText, setInputText] = useState(initialPrompt || '');
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
+  const [selectedDesignCommands, setSelectedDesignCommands] = useState<DesignCommandId[]>([
+    'nofakelabel',
+    'fixspelling',
+    'realshadow',
+  ]);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [slashFilterQuery, setSlashFilterQuery] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRenderingMedia, setIsRenderingMedia] = useState(false);
   const [isChatThinking, setIsChatThinking] = useState(false);
@@ -2355,7 +2371,19 @@ export default function FuturaGeminiStudio({
           }
         }
 
-        const rawCleanAssetPrompt = assetPrompt
+        const flyerCmdPlan = resolveDesignCommands({
+          prompt: assetPrompt,
+          explicitCommandIds: selectedDesignCommands,
+          advisoryContext: brandRequirements?.valueProposition || '',
+          generationType: 'flyers',
+          hasClientPhoto: Boolean(isClientProvidedPhoto),
+          hasBrandColors: Boolean(effectiveFlyerColors && effectiveFlyerColors.length > 0),
+          hasBrandIdentity: Boolean(hasApprovedLogo || (activeBrand?.logos && activeBrand.logos.length > 0) || isCorrection),
+          isLogo: false
+        });
+        const assetPromptWithoutCommands = flyerCmdPlan.cleanedPrompt || assetPrompt;
+
+        const rawCleanAssetPrompt = assetPromptWithoutCommands
           .replace(/^(?:crear\s+(?:un\s+)?flyer\s+publicitario\s+de\s+alto\s+impacto\s+para|diseñar\s+(?:un\s+)?flyer\s+comercial\s+(?:de\s+alta\s+gama\s+)?con\s+el\s+logotipo\s+oficial\s+de|crear\s+(?:un\s+)?flyer\s+comercial\s+para|create\s+(?:a\s+)?(?:commercial\s+|advertising\s+)?flyer\s+(?:for\s+)?|design\s+(?:a\s+)?(?:commercial\s+)?flyer\s+(?:for\s+)?|make\s+(?:a\s+)?flyer\s+(?:for\s+)?)\s+[^,.:\n]+/i, '')
           .trim();
 
@@ -2387,10 +2415,10 @@ export default function FuturaGeminiStudio({
         const resolvedLegalRif = isDemoAccount(profile, userEmail) ? '' : _rawResolvedRif;
 
         // ── EXTRACCIÓN DE INFO COMERCIAL DEL PROMPT DEL USUARIO ──
-        const fullText = `${assetPrompt || ''} ${cleanAssetPrompt || ''}`;
+        const fullText = `${assetPromptWithoutCommands || ''} ${cleanAssetPrompt || ''}`;
         
         let adHeadline = "";
-        const hlMatch = (assetPrompt || "").match(/titular(?: principal)?:\s*["']?([^"'\n]+)["']?/i);
+        const hlMatch = (assetPromptWithoutCommands || "").match(/titular(?: principal)?:\s*["']?([^"'\n]+)["']?/i);
         if (hlMatch && hlMatch[1]) {
           adHeadline = hlMatch[1].trim();
         } else if (cleanAssetPrompt && cleanAssetPrompt.length < 45 && !cleanAssetPrompt.includes(',')) {
@@ -2473,16 +2501,17 @@ export default function FuturaGeminiStudio({
               niche: brandNiche,
               colors: effectiveFlyerColors as any,
               photoDescription: detectedPhotoSubject,
-              userInstruction: cleanAssetPrompt || assetPrompt,
-              legalRif: resolvedLegalRif
+              userInstruction: cleanAssetPrompt || assetPromptWithoutCommands,
+              legalRif: resolvedLegalRif,
+              designCommands: flyerCmdPlan.allCommands
             })
           : (isCorrection
-              ? `CORRECCIÓN EXACTA PARA EL FLYER PUBLICITARIO: "${cleanAssetPrompt || assetPrompt}". Marca: "${finalBrandName}". Actividad / Rubro: ${brandNiche}. Mantener la composición de la escena publicitaria previa aplicando los ajustes solicitados. PROHIBIDO DIBUJAR SUBTÍTULOS O PALABRAS EN IDIOMAS FALSOS (cero texto inventado bajo la marca, cero palabras distorsionadas). Dejar el tercio superior limpio para el logotipo corporativo.`
-              : `Fotografía publicitaria comercial de alto impacto para la campaña de "${finalBrandName}". Actividad: ${brandNiche}. ${brandPaletteText} ${cleanAssetPrompt || assetPrompt}. Composición publicitaria cinematográfica fotorrealista para redes sociales formato 4:5, espacio negativo amplio en el tercio superior para el logotipo corporativo oficial, iluminación dramática de estudio publicitario. PROHIBIDO dibujar círculos, sellos, sellos de goma, emblemas o medallones planos ocupando el centro del lienzo. PROHIBIDO DIBUJAR SUBTÍTULOS O PALABRAS EN IDIOMAS FALSOS (cero texto inventado bajo la marca, cero palabras distorsionadas).`);
+              ? `CORRECCIÓN EXACTA PARA EL FLYER PUBLICITARIO: "${cleanAssetPrompt || assetPromptWithoutCommands}". Marca: "${finalBrandName}". Actividad / Rubro: ${brandNiche}. Mantener la composición de la escena publicitaria previa aplicando los ajustes solicitados. PROHIBIDO DIBUJAR SUBTÍTULOS O PALABRAS EN IDIOMAS FALSOS (cero texto inventado bajo la marca, cero palabras distorsionadas). Dejar el tercio superior limpio para el logotipo corporativo.`
+              : `Fotografía publicitaria comercial de alto impacto para la campaña de "${finalBrandName}". Actividad: ${brandNiche}. ${brandPaletteText} ${cleanAssetPrompt || assetPromptWithoutCommands}. Composición publicitaria cinematográfica fotorrealista para redes sociales formato 4:5, espacio negativo amplio en el tercio superior para el logotipo corporativo oficial, iluminación dramática de estudio publicitario. PROHIBIDO dibujar círculos, sellos, sellos de goma, emblemas o medallones planos ocupando el centro del lienzo. PROHIBIDO DIBUJAR SUBTÍTULOS O PALABRAS EN IDIOMAS FALSOS (cero texto inventado bajo la marca, cero palabras distorsionadas).`);
 
         // Detección de relación de aspecto solicitada en el texto del usuario (default: 4:5 para máximo impacto en feed)
-        let targetAspectRatio: '1:1' | '4:5' | '9:16' | '16:9' = '4:5';
-        const ratioMatch = (cleanAssetPrompt || assetPrompt).match(/\b(1:1|4:5|9:16|16:9|1\s*a\s*1|4\s*a\s*5|9\s*a\s*16|cuadrad[oa]|vertical|historia[s]?|stor(y|ies)|feed|reels?|estados?|horizontal|banner)\b/i);
+        let targetAspectRatio: '1:1' | '4:5' | '9:16' | '16:9' = flyerCmdPlan.recommendedAspectRatio || '4:5';
+        const ratioMatch = (cleanAssetPrompt || assetPromptWithoutCommands).match(/\b(1:1|4:5|9:16|16:9|1\s*a\s*1|4\s*a\s*5|9\s*a\s*16|cuadrad[oa]|vertical|historia[s]?|stor(y|ies)|feed|reels?|estados?|horizontal|banner)\b/i);
         if (ratioMatch) {
           const rm = ratioMatch[1].toLowerCase();
           if (rm.includes('1:1') || rm.includes('1 a 1') || rm.includes('cuadrad')) targetAspectRatio = '1:1';
@@ -2519,13 +2548,18 @@ export default function FuturaGeminiStudio({
             ctaText: adCta || undefined,
             contactLine: contactInfo || undefined,
             location: addrMatch ? addrMatch[1].trim() : undefined,
-            magnificTexture: (assetPrompt.match(/textura\s+magnific(?:\s*8k)?\s*:\s*([^.\n]+)/i)?.[1]?.trim()) || undefined
+            magnificTexture: (assetPrompt.match(/textura\s+magnific(?:\s*8k)?\s*:\s*([^.\n]+)/i)?.[1]?.trim()) || undefined,
+            designCommands: flyerCmdPlan.allCommands,
+            fontStyle: brandRequirements?.visualStyle || undefined
           }
         );
 
         let flyerUrl = typeof res === 'string' 
           ? res 
           : (res?.imageUrl || (Array.isArray(res?.variations) && res.variations[0]?.imageUrl) || '');
+        const resolvedFlyerCommands: string[] = Array.isArray(res?.appliedCommands) && res.appliedCommands.length > 0
+          ? res.appliedCommands
+          : flyerCmdPlan.allCommands;
 
         // ──────────────────────────────────────────────────────────────────────────
         // COMPOSICIÓN DEL LOGOTIPO OFICIAL Y RIF LEGAL
@@ -2595,7 +2629,8 @@ export default function FuturaGeminiStudio({
             baseFlyerUrl: flyerUrl || undefined,
             officialLogoUrl: hasOfficialLogo ? resolvedOfficialLogo : undefined,
             headline: `Campaña ${finalBrandName}`,
-            subtext: assetPrompt
+            subtext: assetPromptWithoutCommands,
+            appliedCommands: resolvedFlyerCommands
           },
           quickReplies: [
             { label: '✏️ Corregir este Flyer', actionPrompt: `Corregir este flyer: ` },
@@ -2702,6 +2737,15 @@ export default function FuturaGeminiStudio({
               ? `Photorealistic 3D product commercial mockup for brand "${finalBrandName}". Faithfully replicating the client reference physical item: ${detectedProductSubject}. ${brandPaletteText} ${cleanAssetPromptForMockup}. Studio lighting, luxury presentation, clean texture, depth of field.`
               : `Photorealistic 3D product mockup for brand "${finalBrandName}". ${brandPaletteText} ${cleanAssetPromptForMockup}. Studio lighting, luxury presentation, clean texture, depth of field.`);
 
+        const mockupCmdPlan = resolveDesignCommands({
+          prompt: assetPrompt,
+          explicitCommandIds: selectedDesignCommands,
+          generationType: 'products',
+          hasClientPhoto: Boolean(currentAttachmentUrl),
+          hasBrandColors: Boolean(effectiveMockupColors && effectiveMockupColors.length > 0),
+          hasBrandIdentity: true,
+          isLogo: false
+        });
         const rawMockupRef = isCorrection ? (refMockup || currentAttachmentUrl) : (currentAttachmentUrl || undefined);
         const mockupRefStr = typeof rawMockupRef === 'string' ? rawMockupRef : (rawMockupRef as any)?.imageUrl;
         const res: any = await generateCreativeImage(
@@ -2713,17 +2757,23 @@ export default function FuturaGeminiStudio({
             niche: effectiveMockupNiche,
             generationType: 'products',
             referenceImage: mockupRefStr,
+            clientPhoto: !isCorrection && mockupCmdPlan.enforceKeepProduct ? mockupRefStr : undefined,
             isCorrection: Boolean(isCorrection),
             colors: effectiveMockupColors,
             isPremium: profile.isPremium,
             isMaster: isMaster,
-            userEmail
+            userEmail,
+            designCommands: mockupCmdPlan.allCommands,
+            fontStyle: brandRequirements?.visualStyle || undefined
           }
         );
 
         let mockupUrl = typeof res === 'string' 
           ? res 
           : (res?.imageUrl || (Array.isArray(res?.variations) && res.variations[0]?.imageUrl) || '');
+        const resolvedMockupCommands: string[] = Array.isArray(res?.appliedCommands) && res.appliedCommands.length > 0
+          ? res.appliedCommands
+          : mockupCmdPlan.allCommands;
 
         const isDemo = isDemoAccount(profile, userEmail);
         if (isDemo && mockupUrl) {
@@ -2754,7 +2804,8 @@ export default function FuturaGeminiStudio({
             brandName: finalBrandName,
             brandId: targetBrandId || activeBrand?.id,
             mockupUrl: mockupUrl || '',
-            mockupType: assetPrompt
+            mockupType: assetPrompt,
+            appliedCommands: resolvedMockupCommands
           },
           quickReplies: [
             { label: '🚀 Crear Flyer Comercial de este Producto', actionPrompt: `Diseñar un flyer comercial publicitario completo para ${finalBrandName}`, actionType: 'flyers' },
@@ -2856,18 +2907,18 @@ export default function FuturaGeminiStudio({
         id: `val_insufficient_${Date.now()}`,
         role: 'assistant',
         text: cleanFuturaText(
-          `### ⚠️ Saldo de $GUP Insuficiente\n\n` +
-          `Para ejecutar **${task.title}** se requiere una inversión de **${task.tokenCost} $GUP**.\n\n` +
-          `* **Inversión Requerida:** ${task.tokenCost} $GUP\n` +
-          `* **Tu Saldo Actual:** ${credits} $GUP\n\n` +
-          `💡 *Recuerda:* La consultoría estratégica, recomendaciones de marca y redacción de copys persuasivos son **100% GRATIS (0 $GUP)** e ilimitados.\n\n` +
-          `Puedes recargar un pack de **$GUP** o activar una membresía para continuar con la producción gráfica.`
+          `### 👑 Activa tu Membresía para Generar en Alta Resolución\n\n` +
+          `Para ejecutar **${task.title}** necesitas saldo activo en tu plan.\n\n` +
+          `* **Membresía Pilot ($10/mes):** 25 diseños HD + 180 asesorías IA.\n` +
+          `* **Membresía Pro ($22/mes):** 70 diseños 4K + Bóveda completa (Más Elegida).\n` +
+          `* **Membresía Agency ($45/mes):** 150 diseños 8K multimarca.\n\n` +
+          `💡 *¿Quieres algo especial?* Te lo genero directo 1 a 1 por WhatsApp (**+58 422-0596313**).`
         ),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         quickReplies: [
-          { label: '💎 Ver Planes y $GUP', actionPrompt: '__VIEW_PLANS__' },
-          { label: '✍️ Redactar Copy Persuasivo (0 $GUP)', actionPrompt: `Redactar copy de venta para ${task.brandName}` },
-          { label: '💬 Seguir Conversando (0 $GUP)', actionPrompt: '¿Qué me recomiendas para optimizar mi propuesta antes de generar?' }
+          { label: '👑 Activar Membresía ($10 · $22 · $45)', actionPrompt: '__VIEW_PLANS__' },
+          { label: '✍️ Redactar Copy Gratis', actionPrompt: `Redactar copy de venta para ${task.brandName}` },
+          { label: '📲 Diseño Especial Directo (WhatsApp)', actionPrompt: 'Quiero solicitar un diseño especial directo por WhatsApp' }
         ],
         isQuotaWarning: true
       };
@@ -2879,67 +2930,45 @@ export default function FuturaGeminiStudio({
       return;
     }
 
-    // Guardar la tarea pendiente de confirmación
-    setPendingTokenTask(task);
-
-    const adviceBlock = task.strategicAdvice
-      ? `> **Recomendación Estratégica de FUTURA:**\n> ${task.strategicAdvice}\n\n`
-      : '';
-
-    const validationMsg: StudioMessage = {
-      id: `token_val_${Date.now()}`,
-      role: 'assistant',
-      text: cleanFuturaText(
-        `### 📋 Validación de Inversión en Producción Gráfica\n\n` +
-        `He preparado los parámetros para ejecutar **${task.title}** para la marca **${task.brandName}**.\n\n` +
-        adviceBlock +
-        `Antes de proceder con el renderizado oficial en alta definición, valida los tokens $GUP a consumir:\n\n` +
-        `* **Tarea:** ${task.title}\n` +
-        `* **Inversión Requerida:** **${task.tokenCost} $GUP**\n` +
-        `* **Tu Saldo Actual:** ${isMaster ? '∞ (Master VIP)' : `${credits} $GUP`}\n` +
-        `* **Saldo Restante Estimado:** ${isMaster ? '∞' : `${remaining} $GUP`}\n\n` +
-        `¿Deseas confirmar la producción y descontar **${task.tokenCost} $GUP**?`
-      ),
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      tokenValidationRequest: {
-        taskType: task.type,
-        taskTitle: task.title,
-        tokenCost: task.tokenCost,
-        currentBalance: credits,
-        remainingBalance: remaining,
-        brandName: task.brandName,
-        strategicAdvice: task.strategicAdvice,
-        prompt: task.prompt,
-        attachment: task.attachment,
-        isCorrection: task.isCorrection,
-        prevAssetUrl: task.prevAssetUrl
-      },
-      quickReplies: [
-        { 
-          label: `✓ Confirmar y Consumir ${task.tokenCost} $GUP`, 
-          actionPrompt: '__CONFIRM_TOKEN_TASK__' 
-        },
-        { 
-          label: '💬 Modificar Requerimientos (0 $GUP)', 
-          actionPrompt: 'Quiero hacer un ajuste antes de generar' 
-        }
-      ]
-    };
-
-    setMessages(prev => {
-      const next = [...prev, validationMsg];
-      saveCurrentSession(next, task.brandName);
-      return next;
-    });
+    // Ejecución directa sin pantalla extra de confirmación cuando ya tiene saldo/membresía
+    setPendingTokenTask(null);
+    await triggerAssetGeneration(
+      task.type,
+      task.prompt,
+      task.brandName,
+      task.attachment,
+      Boolean(task.isCorrection),
+      task.prevAssetUrl,
+      task.tokenCost
+    );
   };
 
   // Main message sender
   const handleSendMessage = async (textToSend?: string, attachmentOverride?: string | null) => {
-    const text = (textToSend !== undefined ? textToSend : inputText).trim();
+    const rawUserInput = (textToSend !== undefined ? textToSend : inputText).trim();
     const currentAttachment = attachmentOverride !== undefined ? attachmentOverride : attachedImage;
 
-    if (!text && !currentAttachment) return;
+    if (!rawUserInput && !currentAttachment) return;
     if (isGenerating) return;
+
+    const inlineCmdInfo = parseExplicitDesignCommands(rawUserInput);
+    const isSpecialToken = /^__.*__$/.test(rawUserInput);
+    const isDesignRelatedMsg =
+      !isSpecialToken &&
+      (inlineCmdInfo.explicitCommands.length > 0 ||
+        Boolean(currentAttachment) ||
+        /\b(?:flyer|afiche|poster|volante|mockup|empaque|diseñ|crea|haz|genera|campa[ñn]a|infograf|copy|anuncio|promo|oferta)/i.test(rawUserInput));
+    const missingChipSlashes = isDesignRelatedMsg
+      ? selectedDesignCommands
+          .filter((id) => !inlineCmdInfo.explicitCommands.includes(id))
+          .map((id) => `/${id}`)
+      : [];
+    const text = missingChipSlashes.length > 0
+      ? `${rawUserInput} ${missingChipSlashes.join(' ')}`.trim()
+      : rawUserInput;
+
+    setSlashFilterQuery(null);
+    setIsCommandPaletteOpen(false);
 
     // Interceptar apertura directa de recarga de créditos
     if (text === '__VIEW_PLANS__' || text === '__OPEN_RECHARGE_MODAL__') {
@@ -2962,21 +2991,17 @@ export default function FuturaGeminiStudio({
         id: `asst_rec_${Date.now()}`,
         role: 'assistant',
         text: cleanFuturaText(
-          `### 💳 Recarga Directa de Créditos en FUTURA\n\n` +
-          `He abierto la ventana de **Recarga Directa** en tu pantalla para que actives tus créditos al instante.\n\n` +
-          `📌 **Paquetes Oficiales:**\n` +
-          `* **Pack Inicio (12 Fichas / $5 USD):** Pago único sin vencimiento, ideal para arrancar con logos y flyers.\n` +
-          `* **Pack Pro Boost (45 Fichas 4K / $15 USD):** Campañas completas y producto personalizado (el más elegido).\n` +
-          `* **Pack Master (100 Fichas 8K / $30 USD):** Producción multimarca de alto volumen sin vencimiento.\n\n` +
-          `🏛️ **Coordenadas de Pago Oficiales:**\n` +
-          `• **Pago Móvil (Bolívares):** BDV (0102) / BDT (0175) / BVC (0104) | C.I. V-24.829.302 | Teléfono: **0422-0596313**\n` +
-          `• **Binance Pay (USDT · Monto Libre):** ID **407858283** · Email **heczaroficial@gmail.com**\n\n` +
-          `Al realizar tu pago, puedes enviar la comprobación directamente al WhatsApp oficial **(+58 422-0596313)** para que tus fichas se activen en minutos.`
+          `### 👑 Membresías Oficiales FUTURA\n\n` +
+          `Abrí la ventana rápida de activación para que elijas tu plan en 1 paso:\n\n` +
+          `* **Membresía Pilot ($10 USD/mes):** 25 diseños HD + 180 asesorías IA.\n` +
+          `* **Membresía Pro ($22 USD/mes):** 70 diseños 4K + Bóveda completa (Más Elegida).\n` +
+          `* **Membresía Agency ($45 USD/mes):** 150 diseños 8K multimarca.\n\n` +
+          `✨ **¿Necesitas un diseño especial a medida?** Escríbeme directo al WhatsApp **+58 422-0596313** y lo produzco directamente contigo.`
         ),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         quickReplies: [
-          { label: '⚡ Abrir Ventana de Recarga', actionPrompt: '__OPEN_RECHARGE_MODAL__' },
-          { label: '📲 Enviar Comprobante al WhatsApp', actionPrompt: 'Voy a enviar mi comprobante de pago al WhatsApp' }
+          { label: '👑 Activar Membresía', actionPrompt: '__OPEN_RECHARGE_MODAL__' },
+          { label: '📲 Diseño Especial Directo', actionPrompt: 'Quiero un diseño especial a medida por WhatsApp' }
         ]
       };
       setMessages(prev => [...prev, rechargeAsstMsg]);
@@ -3207,11 +3232,14 @@ export default function FuturaGeminiStudio({
     const lastType = lastDeliverable?.deliverables?.type;
     const hasExistingAssets = Boolean(lastType || activeBrand?.logos?.length || activeBrand?.savedFlyers?.length || activeBrand?.savedMockups?.length);
 
+    const isStartingNewCmdPiece = hasNewFormatOrSeasonCommand(inlineCmdInfo.explicitCommands) && !isCorrectionVerb;
+
     // CRITICAL FIX: Si un flyer ya está generado y el usuario envía especificaciones o ajustes,
     // es una corrección directa al flyer existente, NUNCA mandar a hacer otra propuesta desde cero.
     const isOngoingFlyerRefinement = 
       lastType === 'flyers' && 
       !isExplicitOtherAsset && 
+      !isStartingNewCmdPiece &&
       (isCorrectionIntent || /\b(?:marmoler[íi]a|servicio|presupuesto|agenda|reparaci[oó]n|fondo|texto|titular|foto|imagen|rif|precio|descuento|promo|oferta|contacto|tel[ée]fono|whatsapp|@|logo|logotipo)\b/i.test(lower) || lower.length < 250);
 
     if ((isCorrectionIntent || isOngoingFlyerRefinement) && hasExistingAssets) {
@@ -3262,6 +3290,7 @@ export default function FuturaGeminiStudio({
     );
     
     const isExplicitFlyer = 
+      hasNewFormatOrSeasonCommand(inlineCmdInfo.explicitCommands) ||
       /\b(?:crea|crear|haz|hacer|diseña|diseñar|hazme|genera|generar|quiero|dame|sacar|producir|ver|design|create|make|generate|produce|give\s+me|show\s+me)\b[\s\S]{0,45}\b(?:flyers?|volantes?|afiches?|posters?|publicidad|anuncios?|banners?|leaflets?|ads?|advertisements?)\b/i.test(lower) || 
       /\b(?:usar\s+en\s+flyers?|hacer\s+(?:un\s+)?flyer|crear\s+(?:un\s+)?flyer|generar\s+(?:un\s+)?flyer|ver\s+(?:mi\s+|el\s+)?flyer|use\s+in\s+flyers?|make\s+(?:a\s+)?flyer|create\s+(?:a\s+)?flyer|generate\s+(?:a\s+)?flyer|see\s+(?:my\s+|the\s+)?flyer)\b/i.test(lower);
     
@@ -4517,22 +4546,53 @@ export default function FuturaGeminiStudio({
 
                 {/* Clean Gemini Typography */}
                 <h1 className="text-3xl sm:text-5xl font-display font-medium text-white tracking-tight mb-2 sm:mb-3">
-                  ¿Por dónde empezamos?
+                  ¿Qué diseñamos hoy?
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-400 font-sans max-w-md mx-auto mb-6 sm:mb-8 font-light">
-                  Diseño comercial 8K, metodología SPE y redacción de copys.
+                  Sube tu foto o escribe qué necesitas. Usa comandos <span className="text-cyan-400 font-mono">/</span> para resultados sin relleno ni errores.
                 </p>
 
-                {/* Clean Action Pills (compact, elegant, direct) */}
-                <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 max-w-xl mx-auto">
+                {/* Clean Action Pills (direct, fast, action-oriented) */}
+                <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 max-w-2xl mx-auto">
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => {
+                      setSelectedDesignCommands((prev) => prev.includes('keepproduct') ? prev : [...prev, 'keepproduct']);
+                      fileInputRef.current?.click();
+                    }}
                     className="px-4 py-2 sm:py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-cyan-500/50 text-slate-200 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
-                    title="Subir foto de producto para diseñar un flyer publicitario 8K"
+                    title="Sube la foto real de tu producto y la transformamos en anuncio profesional"
                   >
                     <span className="text-cyan-400 text-sm">📸</span>
-                    <span>Flyer con Producto</span>
+                    <span>Flyer con mi Foto</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInputText('/infographic /brandcolors /lesstext ');
+                      setSelectedDesignCommands(['infographic', 'brandcolors', 'lesstext', 'nofakelabel', 'fixspelling', 'realshadow']);
+                      textareaRef.current?.focus();
+                    }}
+                    className="px-4 py-2 sm:py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-emerald-500/50 text-slate-200 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
+                    title="Prepara una infografía limpia con los datos reales de tu producto"
+                  >
+                    <span className="text-emerald-400 text-sm">📊</span>
+                    <span>Infografía (/infographic)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInputText('/pricecard /lesstext /nofakelabel ');
+                      setSelectedDesignCommands(['pricecard', 'lesstext', 'nofakelabel', 'fixspelling', 'realshadow']);
+                      textareaRef.current?.focus();
+                    }}
+                    className="px-4 py-2 sm:py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-amber-500/50 text-slate-200 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
+                    title="Tarjeta de precio clara y sin ruido"
+                  >
+                    <span className="text-amber-400 text-sm">🏷️</span>
+                    <span>Precio (/pricecard)</span>
                   </button>
 
                   <button
@@ -4540,47 +4600,29 @@ export default function FuturaGeminiStudio({
                     onClick={() => {
                       const brand = pendingBrandName || activeBrand?.name || brandRequirements.brandName;
                       if (brand && brand !== 'Mi Marca') {
-                        handleSendMessage(`Quiero diseñar 4 propuestas oficiales de logotipo para ${brand}. ¿Qué estilos o alternativas me recomiendas?`);
+                        handleSendMessage(`Diseñar logotipo oficial para ${brand}`);
                       } else {
-                        handleSendMessage('Quiero diseñar un logotipo para mi nueva marca. ¿Qué información necesitas para comenzar?');
+                        setInputText('Quiero un logotipo para mi marca llamada ');
+                        textareaRef.current?.focus();
                       }
                     }}
                     className="px-4 py-2 sm:py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-brand-primary/50 text-slate-200 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
-                    title="Crear la identidad y logotipo canónico de tu marca"
+                    title="Crear el logotipo vectorial de tu marca"
                   >
                     <span className="text-brand-primary text-sm">🎨</span>
                     <span>Crear Logotipo</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleSendMessage('Quiero generar un producto personalizado fotorrealista para mi producto o empaque. ¿Qué opciones de formato tenemos?')}
-                    className="px-4 py-2 sm:py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-amber-500/50 text-slate-200 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
-                    title="Modelado 3D fotorrealista de envases, empaques o merchandising"
+                  <a
+                    href="https://wa.me/584220596313?text=Hola,%20necesito%20un%20dise%C3%B1o%20especial%20a%20medida%20hecho%20directamente."
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-4 py-2 sm:py-2.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
+                    title="Si necesitas algo especial hecho directo contigo por WhatsApp"
                   >
-                    <span className="text-amber-400 text-sm">📦</span>
-                    <span>Producto Personalizado</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSendMessage('Quiero redactar un copy comercial persuasivo de alta conversión para redes sociales. ¿De qué datos partimos?')}
-                    className="px-4 py-2 sm:py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-purple-500/50 text-slate-200 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
-                    title="Redacción de textos vendedores, llamados a la acción y ganchos"
-                  >
-                    <span className="text-purple-400 text-sm">✍️</span>
-                    <span>Copy & Estrategia</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('showcase')}
-                    className="px-4 py-2 sm:py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-emerald-500/50 text-slate-200 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
-                    title="Ver galería de muestras 8K y metodología SPE"
-                  >
-                    <span className="text-emerald-400 text-sm">💎</span>
-                    <span>Identidad & Muestra</span>
-                  </button>
+                    <span className="text-sm">📲</span>
+                    <span>Diseño Especial Directo</span>
+                  </a>
                 </div>
               </div>
             ) : (
@@ -5089,6 +5131,22 @@ export default function FuturaGeminiStudio({
                               </div>
                             </div>
 
+                            {msg.deliverables.appliedCommands && msg.deliverables.appliedCommands.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1 pt-1">
+                                <span className="text-[9px] font-mono text-cyan-300/80 uppercase tracking-wider mr-1">
+                                  🧠 Diseñador Inteligente:
+                                </span>
+                                {msg.deliverables.appliedCommands.map((cmdId) => (
+                                  <span
+                                    key={cmdId}
+                                    className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-cyan-300"
+                                  >
+                                    /{cmdId}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
                             {msg.deliverables.baseFlyerUrl && (
                               <LogoPlacementPanel
                                 key={`logo_${msg.id}`}
@@ -5322,6 +5380,22 @@ export default function FuturaGeminiStudio({
                                 <Maximize2 className="w-4 h-4" /> Ampliar Producto Personalizado
                               </div>
                             </div>
+
+                            {msg.deliverables.appliedCommands && msg.deliverables.appliedCommands.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1 pt-1">
+                                <span className="text-[9px] font-mono text-amber-300/80 uppercase tracking-wider mr-1">
+                                  🧠 Diseñador Inteligente:
+                                </span>
+                                {msg.deliverables.appliedCommands.map((cmdId) => (
+                                  <span
+                                    key={cmdId}
+                                    className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-amber-300"
+                                  >
+                                    /{cmdId}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
 
                             {/* Banner de Versión de Prueba / Membresía Oficial para Mockups */}
                             {isDemoAccount(profile, userEmail) && (
@@ -5566,7 +5640,171 @@ export default function FuturaGeminiStudio({
           {/* GEMINI BOTTOM CAPSULE PROMPT BAR                                  */}
           {/* ───────────────────────────────────────────────────────────────── */}
           <div className="shrink-0 p-3 sm:p-4 bg-gradient-to-t from-[#030408] via-[#05060e] to-transparent z-10">
-            <div className="max-w-3xl mx-auto space-y-2">
+            <div className="max-w-3xl mx-auto space-y-2 relative">
+              {/* Slash (/) Command Autocomplete Popover */}
+              <AnimatePresence>
+                {slashFilterQuery !== null && (() => {
+                  const q = slashFilterQuery.toLowerCase();
+                  const filtered = DESIGN_COMMANDS.filter((c) =>
+                    !q ||
+                    c.id.includes(q) ||
+                    c.titleEs.toLowerCase().includes(q) ||
+                    c.descriptionEs.toLowerCase().includes(q)
+                  ).slice(0, 8);
+                  if (filtered.length === 0) return null;
+                  return (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      className="rounded-2xl bg-[#0b0e19]/98 border border-cyan-500/35 shadow-2xl p-2 max-h-60 overflow-y-auto backdrop-blur-xl"
+                    >
+                      <div className="px-2 py-1 flex items-center justify-between border-b border-white/10 mb-1">
+                        <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-cyan-300">
+                          ⚡ Comandos del Diseñador Inteligente ({filtered.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSlashFilterQuery(null)}
+                          className="text-[9.5px] font-mono text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          Esc cerrar
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                        {filtered.map((cmd) => (
+                          <button
+                            key={cmd.id}
+                            type="button"
+                            onClick={() => {
+                              const replaced = inputText.replace(/(^|\s)\/[a-zA-Z0-9_-]*$/, `$1${cmd.slash} `);
+                              setInputText(replaced);
+                              setSelectedDesignCommands((prev) => prev.includes(cmd.id) ? prev : [...prev, cmd.id]);
+                              setSlashFilterQuery(null);
+                              textareaRef.current?.focus();
+                            }}
+                            className="flex items-start gap-2 p-2 rounded-xl hover:bg-cyan-500/15 text-left transition-colors cursor-pointer border border-transparent hover:border-cyan-500/30"
+                          >
+                            <span className="text-sm leading-none mt-0.5">{cmd.icon}</span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] font-mono font-bold text-cyan-300">{cmd.slash}</span>
+                                <span className="text-[9px] font-mono text-slate-500">{cmd.categoryLabel}</span>
+                              </div>
+                              <p className="text-[10.5px] text-slate-300 truncate">{cmd.descriptionEs}</p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </motion.div>
+                  );
+                })()}
+              </AnimatePresence>
+
+              {/* Expandable 24-Command Selector Drawer */}
+              <AnimatePresence>
+                {isCommandPaletteOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 10 }}
+                    className="rounded-2xl bg-[#0b0e19]/98 border border-white/15 shadow-2xl p-3 max-h-72 overflow-y-auto backdrop-blur-xl space-y-2.5 text-left"
+                  >
+                    <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                      <div>
+                        <span className="text-[10.5px] font-mono font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                          <span>Diseñador Inteligente · 24 Comandos Activos</span>
+                        </span>
+                        <span className="text-[9.5px] text-slate-400 block">
+                          Activa o combina formatos, temporadas y reglas Anti-IA antes de generar.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsCommandPaletteOpen(false)}
+                        className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {(['layout', 'season', 'quality'] as const).map((catKey) => {
+                      const catItems = DESIGN_COMMANDS.filter((c) => c.category === catKey);
+                      const catTitle =
+                        catKey === 'layout'
+                          ? '📊 Formatos & Estructura'
+                          : catKey === 'season'
+                            ? '🎄 Fechas & Temporadas'
+                            : '🛡️ Calidad Anti-IA & Marca';
+                      return (
+                        <div key={catKey} className="space-y-1.5">
+                          <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-400 block">
+                            {catTitle}
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {catItems.map((cmd) => {
+                              const active = selectedDesignCommands.includes(cmd.id);
+                              return (
+                                <button
+                                  key={cmd.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedDesignCommands((prev) =>
+                                      prev.includes(cmd.id) ? prev.filter((id) => id !== cmd.id) : [...prev, cmd.id]
+                                    );
+                                  }}
+                                  title={cmd.descriptionEs}
+                                  className={cn(
+                                    "px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold flex items-center gap-1 border transition-all cursor-pointer",
+                                    active
+                                      ? "bg-cyan-500/20 text-cyan-200 border-cyan-400/60 shadow-sm shadow-cyan-500/15"
+                                      : "bg-white/[0.03] text-slate-300 border-white/10 hover:bg-white/10 hover:text-white"
+                                  )}
+                                >
+                                  <span>{cmd.icon}</span>
+                                  <span>{cmd.slash}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Compact Active Command Chips Row */}
+              <div className="flex items-center gap-1.5 flex-wrap px-1">
+                <button
+                  type="button"
+                  onClick={() => setIsCommandPaletteOpen((v) => !v)}
+                  className={cn(
+                    "px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border flex items-center gap-1 transition-all cursor-pointer",
+                    isCommandPaletteOpen
+                      ? "bg-cyan-500 text-black border-cyan-400"
+                      : "bg-white/5 hover:bg-white/10 text-cyan-300 border-cyan-500/30"
+                  )}
+                  title="Abrir los 24 comandos del Diseñador Inteligente"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Comandos (24)</span>
+                </button>
+                {selectedDesignCommands.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setSelectedDesignCommands((prev) => prev.filter((x) => x !== id))}
+                    className="px-2 py-0.5 rounded-full bg-cyan-500/12 border border-cyan-500/30 text-cyan-300 text-[9.5px] font-mono flex items-center gap-1 hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/30 transition-colors cursor-pointer"
+                    title="Clic para desactivar este comando"
+                  >
+                    <span>/{id}</span>
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                ))}
+              </div>
+
               {/* Attached Image Thumbnail Chip (if uploaded or referenced from Vault) */}
               {attachedImage && (
                 <div className="flex items-center gap-2.5 bg-[#121420] border border-cyan-500/40 p-1.5 rounded-2xl w-fit animate-fadeIn shadow-xl shadow-black/60">
@@ -5615,17 +5853,24 @@ export default function FuturaGeminiStudio({
                   ref={textareaRef}
                   value={inputText}
                   onChange={(e) => {
-                    setInputText(e.target.value);
+                    const nextVal = e.target.value;
+                    setInputText(nextVal);
+                    const slashMatch = nextVal.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
+                    setSlashFilterQuery(slashMatch ? slashMatch[1] : null);
                     e.target.style.height = 'auto';
                     e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
                   }}
                   onKeyDown={(e) => {
+                    if (e.key === 'Escape' && slashFilterQuery !== null) {
+                      setSlashFilterQuery(null);
+                      return;
+                    }
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
                       handleSendMessage();
                     }
                   }}
-                  placeholder="Pregunta a FUTURA o describe tu activo comercial..."
+                  placeholder="Escribe / para comandos (/infographic, /keepproduct...) o describe tu diseño..."
                   className="flex-1 bg-transparent border-none text-white text-xs sm:text-sm focus:ring-0 outline-none resize-none max-h-32 min-h-[26px] py-1 px-1 sm:px-2 placeholder:text-slate-500 font-sans"
                   rows={1}
                 />
@@ -5807,6 +6052,29 @@ export default function FuturaGeminiStudio({
         onClose={() => setIsRechargeModalOpen(false)}
         profile={profile}
         currentCredits={credits}
+        onPaymentReported={async (data) => {
+          if (onUpdateProfile && profile && data?.pack) {
+            const pagoReq = {
+              bank: data.method === 'binance' ? 'Binance Pay (USDT)' : 'Pago Móvil',
+              paymentMethod: data.method === 'binance' ? 'Binance Pay (USDT)' : 'Pago Móvil (Bs)',
+              id: data.phone || data.email || profile.phone || '',
+              reference: data.reference,
+              amountUsd: data.pack.priceUsd,
+              amountBs: Number(data.amountBs) || undefined,
+              requestedPlan: data.pack.id,
+              planId: data.pack.id,
+              planName: data.pack.name,
+              status: 'pending',
+              createdAt: new Date().toISOString(),
+              date: new Date().toISOString()
+            };
+            onUpdateProfile({
+              ...profile,
+              phone: data.phone || profile.phone,
+              pagoMovilRequest: pagoReq
+            });
+          }
+        }}
       />
 
       {toastMessage && (

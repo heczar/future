@@ -109,3 +109,28 @@ test('SPE 5 Fases, Ecosistema Unificado (Sandbox + 14 Días) y Quiénes Somos in
   assert.ok(fs.existsSync(path.join(ROOT, 'public/downloads/enciclopedia/Guia_AssetGuard_SHA_Industrial_FUTURA.pdf')), 'Debe existir Guía AssetGuard SHA PDF');
   assert.ok(fs.existsSync(path.join(ROOT, 'public/downloads/enciclopedia/Compendio_Ecosistema_FUTURA_y_Logros_2026.pdf')), 'Debe existir Compendio Logros 2026 PDF');
 });
+
+test('Diseñador Inteligente: los 24 comandos / están registrados e integrados en el pipeline', () => {
+  const engineSrc = fs.readFileSync(path.join(ROOT, 'src/services/designCommandsEngine.ts'), 'utf8');
+  const expectedCommands = [
+    'infographic', 'stepbystep', 'comparison', 'pricecard', 'featuremap', 'sizechart', 'howitworks', 'faqcard',
+    'christmasset', 'mothersday', 'blackfriday', 'valentine', 'summerscene', 'rainyscene', 'anniversary', 'newyear',
+    'keepproduct', 'nofakelabel', 'brandcolors', 'samefont', 'lesstext', 'fixspelling', 'realshadow', 'printready'
+  ];
+  for (const cmd of expectedCommands) {
+    assert.ok(engineSrc.includes(`id: '${cmd}'`), `Falta comando /${cmd} en designCommandsEngine.ts`);
+  }
+
+  for (const rel of [
+    'api/_gemini/loadOpenDesignSkill.ts',
+    'api/_gemini/chatWithAdvisor.ts',
+    'api/_gemini/generateCreativeImage.ts',
+    'api/_gemini/generateSocialCopy.ts',
+    'src/services/geminiService.ts',
+    'src/services/flyerBackgroundEngine.ts',
+    'src/components/FuturaGeminiStudio.tsx'
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.ok(content.includes('designCommandsEngine'), `${rel} debe integrar designCommandsEngine`);
+  }
+});

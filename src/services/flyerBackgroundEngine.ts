@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { resolveDesignCommands } from './designCommandsEngine';
+
 export interface BrandColorExtract {
   hex: string;
   name: string;
@@ -972,14 +974,28 @@ export function buildClientPhotoFlyerPrompt(options: {
   bullets?: string;
   cta?: string;
   legalRif?: string;
+  designCommands?: string[];
 }): string {
-  const { brandName, niche, colors, photoDescription, userInstruction, headline, bullets, cta, legalRif } = options;
+  const { brandName, niche, colors, photoDescription, userInstruction, headline, bullets, cta, legalRif, designCommands } = options;
+
+  const cmdPlan = resolveDesignCommands({
+    prompt: userInstruction || '',
+    explicitCommandIds: designCommands,
+    generationType: 'flyers',
+    hasClientPhoto: true,
+    hasBrandColors: Boolean(colors && colors.length > 0),
+    hasBrandIdentity: true,
+    isLogo: false
+  });
+  const cleanUserInst = cmdPlan.cleanedPrompt || userInstruction || '';
 
   const colorInstructions = colors && colors.length > 0
     ? colors.map(c => c.name + ' ' + c.hex).join(', ')
     : 'corporate branding color palette';
 
-  const photoSubject = photoDescription || (userInstruction && userInstruction.length > 10 ? userInstruction : 'commercial service scene');
-  const adHeadline = headline || (userInstruction && userInstruction.length < 50 && !userInstruction.includes(',') ? userInstruction.toUpperCase() : 'CALIDAD Y EXCELENCIA PROFESIONAL');
-  return `A world-class commercial advertising marketing poster flyer for "${brandName}". Vertical 4:5 social media advertising layout. At the very top header, bold elegant corporate typography reading "${brandName}" in pure white and metallic finish. Below the header, a clean, subtle subtitle: "${adHeadline}" in crisp modern sans-serif typography. In the main central focal area, ultra-detailed Hasselblad medium-format commercial photography of ${photoSubject}, cinematic volumetric lighting, rich contrast, polished industrial aesthetic. Absolutely clean product and book surfaces with ZERO text on objects. At the bottom, a sleek, modern rounded call-to-action button: "${cta || '¡CONTÁCTANOS HOY!'}". The bottom-right corner remains clean and empty for the official legal stamp. Masterpiece graphic design poster, subtle corporate lighting gradients, award-winning Cannes Lions advertising art direction standard, perfectly spelled typography. STRICT MASTER TYPOGRAPHY DIRECTIVE: Absolute typographic purity. Render ONLY the explicit words in quotes. ZERO distorted characters, ZERO fake micro-text paragraphs, ZERO pseudo-Latin or alien gibberish, ZERO rectangular overlay boxes or banner badges, ZERO bullet points. Any objects or products inside the frame must have clean surfaces with NO fake unreadable text. Every visible word must be large, crisp, and intentional.`;
+  const photoSubject = photoDescription || (cleanUserInst.length > 10 ? cleanUserInst : 'commercial service scene');
+  const adHeadline = headline || (cleanUserInst && cleanUserInst.length < 50 && !cleanUserInst.includes(',') ? cleanUserInst.toUpperCase() : 'CALIDAD Y EXCELENCIA PROFESIONAL');
+  const smartDirectives = cmdPlan.sceneDirectivesEn ? ` ${cmdPlan.sceneDirectivesEn}` : '';
+  const antiAiNegatives = cmdPlan.negativeConstraintsEn ? ` ZERO ${cmdPlan.negativeConstraintsEn}.` : '';
+  return `A world-class commercial advertising marketing poster flyer for "${brandName}". Vertical 4:5 social media advertising layout. At the very top header, bold elegant corporate typography reading "${brandName}" in pure white and metallic finish. Below the header, a clean, subtle subtitle: "${adHeadline}" in crisp modern sans-serif typography. In the main central focal area, ultra-detailed Hasselblad medium-format commercial photography of ${photoSubject}, cinematic volumetric lighting harmonized with ${colorInstructions}, rich contrast, polished studio aesthetic. Absolutely clean product surfaces with ZERO fake stickers or invented labels. At the bottom, a sleek, modern rounded call-to-action button: "${cta || '¡CONTÁCTANOS HOY!'}".${smartDirectives} The bottom-right corner remains clean and empty for the official legal stamp. Masterpiece graphic design poster, subtle corporate lighting gradients, award-winning Cannes Lions advertising art direction standard, perfectly spelled typography. STRICT MASTER TYPOGRAPHY DIRECTIVE: Absolute typographic purity. Render ONLY the explicit words in quotes. ZERO distorted characters, ZERO fake micro-text paragraphs, ZERO pseudo-Latin or alien gibberish, ZERO rectangular overlay boxes or banner badges, ZERO bullet points.${antiAiNegatives} Every visible word must be large, crisp, and intentional.`;
 }

@@ -194,15 +194,15 @@ export const RENDER_PRICING = TOKEN_PRICING;
  */
 export const CONSULT_QUOTA_MESSAGES = {
   free_daily_warn: (used: number, limit: number) =>
-    `⚠️ Has usado ${used} de tus ${limit} consultas diarias gratuitas. Cuando se agoten, podrás continuar mañana o adquirir un Pack de Fichas sin vencimiento.`,
+    `⚠️ Has usado ${used} de tus ${limit} consultas diarias gratuitas. Cuando se agoten, podrás continuar mañana o activar una Membresía oficial (Pilot, Pro o Agency).`,
   free_monthly_warn: (used: number, limit: number) =>
-    `⚠️ Has usado ${used} de tus ${limit} consultas gratuitas este mes. Al agotarse, puedes adquirir un Pack de Fichas sin vencimiento.`,
+    `⚠️ Has usado ${used} de tus ${limit} consultas gratuitas este mes. Al agotarse, puedes activar una Membresía oficial (Pilot, Pro o Agency).`,
   free_exhausted: () =>
-    `🚫 Has alcanzado tu límite de consultas gratuitas. Adquiere un Pack de Fichas sin vencimiento: Inicio \$5 (12 fichas) / Pro Boost \$15 (45 fichas) / Master \$30 (100 fichas).`,
+    `🚫 Has alcanzado tu límite de consultas gratuitas. Activa tu Membresía Pilot ($10), Pro ($22) o Agency ($45) para desbloquear más capacidad, o escríbenos por WhatsApp (+58 422-0596313) para diseños especiales hechos directo por nuestro equipo.`,
   pilot_daily_warn: (used: number, limit: number) =>
     `ℹ️ Has usado ${used}/${limit} consultas de hoy. Al llegar al límite diario, se reinicia mañana.`,
   pilot_monthly_warn: (used: number, limit: number) =>
-    `ℹ️ Has usado ${used}/${limit} consultas este mes. Puedes ampliar con un Pack Pro Boost ($15) o Master ($30).`,
+    `ℹ️ Has usado ${used}/${limit} consultas este mes. Puedes subir a Membresía Pro ($22) o Agency ($45) en cualquier momento.`,
   pro_monthly_warn: (used: number, limit: number) =>
     `ℹ️ Has usado ${used}/${limit} consultas este mes.`,
   monthly_exhausted_paid: (planName: string) =>

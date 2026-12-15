@@ -71,7 +71,7 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
   // Selected subscription plan for checkout
   const [selectedPlan, setSelectedPlan] = useState<{ id: string; name: string; price: number } | null>(null);
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'whatsapp' | 'binance' | 'pagomovil'>('whatsapp');
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'whatsapp' | 'binance' | 'pagomovil'>('pagomovil');
 
   // Prevent background scrolling when checkout modal or QR modal is active
   useEffect(() => {
@@ -164,14 +164,19 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
       if (onUpdateProfile && profile) {
         onUpdateProfile({
           ...profile,
+          phone: finalPhone || profile.phone,
           pagoMovilRequest: {
             bank: selectedPaymentMethod === 'binance' ? 'Binance Pay (USDT)' : 'Pago Móvil',
-            id: senderAccount.trim(),
+            paymentMethod: selectedPaymentMethod === 'binance' ? 'Binance Pay (USDT)' : 'Pago Móvil (Bs)',
+            id: (senderAccount || finalPhone).trim(),
             reference: txReference.trim(),
             amountUsd: selectedPlan.price,
+            amountBs: Number(calculateBs(selectedPlan.price)) || undefined,
+            requestedPlan: selectedPlan.id,
             planName: selectedPlan.name,
             planId: selectedPlan.id,
             status: 'pending',
+            createdAt: new Date().toISOString(),
             date: new Date().toISOString()
           }
         });
@@ -239,7 +244,7 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
       </AnimatePresence>
 
       {/* Unified Fast Checkout Modal (Portaled directly to document.body) */}
-      {false && typeof document !== 'undefined' && createPortal(
+      {typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
           {isCheckoutModalOpen && selectedPlan && (
             <div 
@@ -444,6 +449,18 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
                     )}
 
                     <div className="bg-white/5 p-3 rounded-xl border border-white/10 space-y-2 font-mono text-xs">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopy(
+                            `Banco: 0102 BDV | CI: 24829302 | Tel: 04129486239 | Monto: ${selectedPlan ? calculateBs(selectedPlan.price) : ''}`,
+                            'Datos completos Pago Móvil'
+                          )
+                        }
+                        className="w-full py-2 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Copiar todos los datos para Pago Móvil (1 clic)
+                      </button>
 
                       <div className="flex justify-between items-center py-0.5 border-b border-white/5">
                         <span className="text-slate-400">C.I. / RIF:</span>
@@ -604,7 +621,7 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
     )}
 
     {/* Fullscreen Binance QR Modal (Portaled directly to document.body) */}
-    {false && typeof document !== 'undefined' && createPortal(
+    {typeof document !== 'undefined' && createPortal(
       <AnimatePresence>
         {isQrExpanded && (
           <div 
@@ -673,13 +690,13 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
       <div className="text-center space-y-4">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 bg-brand-primary/10 border border-brand-primary/20 rounded-full text-brand-primary text-[9px] font-mono font-black uppercase tracking-widest text-center shadow-sm">
           <Sparkles className="w-3.5 h-3.5 text-brand-primary" />
-          NUEVA MODALIDAD FUTURA: PAGO POR CONSUMO & SERVICIO VIP
+          MEMBRESÍAS FUTURA · CREATIVE SUITE 360°
         </div>
         <h2 className="text-4xl md:text-5xl font-display font-black tracking-tight text-white uppercase">
-          DISEÑO IA <span className="text-brand-primary">SIN SUSCRIPCIONES</span>
+          ELIGE TU <span className="text-brand-primary">MEMBRESÍA</span>
         </h2>
         <p className="text-slate-400 max-w-2xl mx-auto text-xs sm:text-sm font-sans leading-relaxed">
-          Olvídate de mensualidades forzadas. Genera con saldo permanente sin fecha de caducidad, o contrata nuestro servicio VIP Llave en Mano para que el equipo de FUTURA construya toda tu marca.
+          Activa tu plan mensual con los 24 comandos inteligentes y copys ilimitados. Si necesitas un diseño especial o campaña a medida, te lo produzco directo por WhatsApp.
         </p>
       </div>
 
@@ -752,7 +769,7 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
               Muestra Gratis de Calidad
             </h3>
             <p className="text-xs text-slate-300 font-sans leading-relaxed">
-              Comprueba la potencia del motor antes de invertir. Inicia sesión con tu cuenta de Google y genera <strong className="text-emerald-400">1 creación visual de prueba</strong> + <strong className="text-white">consultoría de IA y redacción de copys ilimitada</strong>. Para continuar creando y armar tu kit de marca, recarga fichas desde solo $5 USD.
+              Comprueba la potencia del motor antes de elegir plan. Inicia sesión con Google y genera <strong className="text-emerald-400">1 creación visual de prueba</strong> + <strong className="text-white">asesoría y copys gratuitos</strong>. Activa tu membresía desde $10 USD/mes cuando estés listo.
             </p>
           </div>
 
@@ -783,48 +800,48 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
         </div>
       </div>
 
-      {/* PILAR 2: PACKS DE CONSUMO DIRECTO (PAGO POR FICHAS - CERO VENCIMIENTO) */}
+      {/* PILAR 2: MEMBRESÍAS OFICIALES (PILOT / PRO / AGENCY) */}
       <div className="bg-white/[0.01] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-6 text-left animate-fadeIn">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
             <span className="text-[8px] font-mono font-black text-brand-primary uppercase tracking-widest block mb-1">
-              MODELO DE PAGO POR CONSUMO REAL
+              PLANES OFICIALES DE MEMBRESÍA
             </span>
             <h3 className="text-2xl font-display font-black text-white uppercase tracking-tight">
-              Packs de Fichas de Creación Visual
+              Membresías Mensuales de Producción IA
             </h3>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              Compra únicamente lo que vas a usar. <strong className="text-emerald-400">Tu saldo NUNCA vence</strong>. Válido para logos, flyers, mockups y corrección de imágenes con IA.
+              Diseños automáticos HD/4K/8K, 24 comandos inteligentes (<code className="text-cyan-300">/infographic</code>, <code className="text-cyan-300">/keepproduct</code>, etc.) y Bóveda de Marca completa.
             </p>
           </div>
           <span className="px-3 py-1.5 bg-emerald-500/10 border border-emerald-500/30 rounded-full text-emerald-300 text-[10px] font-mono font-bold uppercase tracking-wider shrink-0">
-            ⚡ Saldo Permanente 0km
+            ⚡ Activación en minutos
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch pt-2">
           
-          {/* Pack Micro (5 USD) */}
+          {/* Membresía PILOT (10 USD) */}
           <div className="bg-[#0c0d11]/90 border border-white/10 hover:border-cyan-500/40 rounded-3xl p-6 flex flex-col justify-between transition-all hover:scale-[1.01] shadow-xl h-full space-y-6">
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-white/5 pb-3.5">
                 <div>
-                  <span className="text-[9px] font-mono font-black text-cyan-400 uppercase tracking-widest block">PACK MICRO</span>
-                  <h4 className="text-lg font-black text-white uppercase tracking-wide">Inicio Rápido</h4>
+                  <span className="text-[9px] font-mono font-black text-cyan-400 uppercase tracking-widest block">MEMBRESÍA INICIAL</span>
+                  <h4 className="text-lg font-black text-white uppercase tracking-wide">FUTURA Pilot</h4>
                 </div>
                 <div className="text-right">
                   <div className="flex items-baseline justify-end gap-1">
-                    <span className="text-2xl font-mono font-black text-white">5.00</span>
-                    <span className="text-[10px] text-slate-400 font-mono">USD</span>
+                    <span className="text-2xl font-mono font-black text-white">10.00</span>
+                    <span className="text-[10px] text-slate-400 font-mono">USD/mes</span>
                   </div>
-                  <span className="text-[8.5px] text-cyan-400 uppercase tracking-wider block font-mono">Pago Único • Sin Vencimiento</span>
+                  <span className="text-[8.5px] text-cyan-400 uppercase tracking-wider block font-mono">~Bs. {calculateBs(10)}</span>
                 </div>
               </div>
 
               <div className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-cyan-950/40 via-slate-900/60 to-[#0c0d11] border border-cyan-500/30 shadow-lg space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[9px] font-mono font-black text-cyan-400 uppercase tracking-widest flex items-center gap-1.5">
-                    <Camera className="w-3.5 h-3.5" /> Fichas de Creación
+                    <Camera className="w-3.5 h-3.5" /> Capacidad Mensual
                   </span>
                   <span className="px-2 py-0.5 bg-cyan-500/15 border border-cyan-500/30 rounded-md text-cyan-300 text-[8.5px] font-mono font-black uppercase tracking-wider">
                     HD
@@ -837,47 +854,47 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
                   </div>
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-3xl font-mono font-black text-white">12</span>
-                      <span className="text-xs font-bold text-cyan-300 uppercase tracking-wide">Fichas Visuales</span>
+                      <span className="text-3xl font-mono font-black text-white">25</span>
+                      <span className="text-xs font-bold text-cyan-300 uppercase tracking-wide">Diseños / mes</span>
                     </div>
                     <p className="text-[10px] font-mono text-slate-400">
-                      $0.41 USD por creación final
+                      +180 asesorías estratégicas SPE al mes
                     </p>
                   </div>
                 </div>
 
                 <div className="pt-2 border-t border-cyan-500/15 flex items-center gap-2 text-[11px] text-slate-300">
                   <Sparkles className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>12 Diseños (Flyers, Mockups o 3 marcas completas).</span>
+                  <span>Ideal para emprendedores: flyers, logos y mockups.</span>
                 </div>
               </div>
 
               <ul className="space-y-2.5 text-xs text-slate-300 border-t border-white/5 pt-4 font-sans">
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>Sin renovaciones automáticas sorpresa</span>
+                  <span>Descargas limpias sin marca de agua</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>Copys de venta y consultas de IA ilimitadas</span>
+                  <span>Copys de venta ilimitados + 24 comandos `/`</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>Pago Móvil en Bs o Binance Pay directo</span>
+                  <span>Pago Móvil en Bs o Binance Pay en 1 paso</span>
                 </li>
               </ul>
             </div>
 
             <button
               type="button"
-              onClick={() => handleSelectPlan('pack_5', 'Pack Inicio (12 Fichas)', 5.00)}
+              onClick={() => handleSelectPlan('pilot', 'Membresía FUTURA Pilot (25 Diseños)', 10.00)}
               className="w-full py-3 bg-white/5 hover:bg-cyan-500/20 text-slate-200 hover:text-cyan-300 rounded-xl text-xs font-mono uppercase font-black tracking-wider border border-white/10 hover:border-cyan-500/40 cursor-pointer text-center transition-all shadow-md mt-2"
             >
-              Comprar 12 Fichas ($5 USD)
+              Activar Pilot ($10 USD)
             </button>
           </div>
 
-          {/* Pack Pro Crecimiento (15 USD) - Most Popular */}
+          {/* Membresía PRO (22 USD) - Most Popular */}
           <div className="bg-[#0c0d11]/90 border border-amber-500/40 rounded-3xl p-6 flex flex-col justify-between transition-all hover:scale-[1.01] shadow-2xl shadow-amber-500/10 ring-1 ring-amber-500/25 h-full space-y-6 relative">
             <div className="absolute top-0 right-6 -translate-y-1/2">
               <span className="px-3 py-1 bg-gradient-to-r from-amber-500 to-amber-600 text-black text-[8.5px] font-mono font-black uppercase tracking-widest rounded-full shadow-lg shadow-amber-500/30 flex items-center gap-1.5 border border-amber-300/40">
@@ -888,22 +905,22 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-amber-500/15 pb-3.5">
                 <div>
-                  <span className="text-[9px] font-mono font-black text-amber-500 uppercase tracking-widest block">PACK CRECIMIENTO</span>
-                  <h4 className="text-lg font-black text-white uppercase tracking-wide">FUTURA Pro Boost</h4>
+                  <span className="text-[9px] font-mono font-black text-amber-500 uppercase tracking-widest block">MEMBRESÍA NEGOCIO</span>
+                  <h4 className="text-lg font-black text-white uppercase tracking-wide">FUTURA Pro</h4>
                 </div>
                 <div className="text-right">
                   <div className="flex items-baseline justify-end gap-1">
-                    <span className="text-2xl font-mono font-black text-amber-400">15.00</span>
-                    <span className="text-[10px] text-slate-400 font-mono">USD</span>
+                    <span className="text-2xl font-mono font-black text-amber-400">22.00</span>
+                    <span className="text-[10px] text-slate-400 font-mono">USD/mes</span>
                   </div>
-                  <span className="text-[8.5px] text-amber-400 uppercase tracking-wider block font-mono">Pago Único • Sin Vencimiento</span>
+                  <span className="text-[8.5px] text-amber-400 uppercase tracking-wider block font-mono">~Bs. {calculateBs(22)}</span>
                 </div>
               </div>
 
               <div className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-950/50 via-[#181308] to-[#0c0d11] border border-amber-500/40 shadow-xl shadow-amber-500/10 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[9px] font-mono font-black text-amber-400 uppercase tracking-widest flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5" /> Fichas de Creación
+                    <Zap className="w-3.5 h-3.5" /> Capacidad Mensual
                   </span>
                   <span className="px-2 py-0.5 bg-amber-500/20 border border-amber-500/50 rounded-md text-amber-300 text-[8.5px] font-mono font-black uppercase tracking-wider shadow-sm">
                     4K ULTRA
@@ -916,67 +933,67 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
                   </div>
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-3xl font-mono font-black text-white">45</span>
-                      <span className="text-xs font-bold text-amber-300 uppercase tracking-wide">Fichas Visuales</span>
+                      <span className="text-3xl font-mono font-black text-white">70</span>
+                      <span className="text-xs font-bold text-amber-300 uppercase tracking-wide">Diseños / mes</span>
                     </div>
                     <p className="text-[10px] font-mono text-amber-400/90 font-medium">
-                      $0.33 USD por creación final (Ahorro 20%)
+                      +700 asesorías IA al mes · Campañas continuas
                     </p>
                   </div>
                 </div>
 
                 <div className="pt-2 border-t border-amber-500/20 flex items-center gap-2 text-[11px] text-amber-100">
                   <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>45 Diseños (Flyers, Mockups o 11 marcas con 4 logos).</span>
+                  <span>70 Diseños (Flyers, Infografías, Producto con foto).</span>
                 </div>
               </div>
 
               <ul className="space-y-2.5 text-xs text-white border-t border-amber-500/15 pt-4 font-sans">
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Procesamiento prioritario en servidores de IA</span>
+                  <span>Procesamiento prioritario + logo & RIF automático</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Resolución 4K para impresión y redes sociales</span>
+                  <span>Resolución 4K lista para impresión y redes sociales</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Saldo acumulable de forma vitalicia</span>
+                  <span>Bóveda de Marca + Manual PDF corporativo</span>
                 </li>
               </ul>
             </div>
 
             <button
               type="button"
-              onClick={() => handleSelectPlan('pack_15', 'Pack Crecimiento Pro (45 Fichas)', 15.00)}
+              onClick={() => handleSelectPlan('pro', 'Membresía FUTURA Pro (70 Diseños)', 22.00)}
               className="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black rounded-xl text-xs font-mono uppercase font-black tracking-wider shadow-lg shadow-amber-500/20 cursor-pointer text-center transition-all hover:scale-[1.02] mt-2"
             >
-              Comprar 45 Fichas ($15 USD)
+              Activar Pro ($22 USD)
             </button>
           </div>
 
-          {/* Pack Estudio Master (30 USD) */}
+          {/* Membresía AGENCY (45 USD) */}
           <div className="bg-gradient-to-b from-[#160b2d] via-[#0e071e] to-[#040508] border border-purple-500/50 rounded-3xl p-6 flex flex-col justify-between transition-all hover:scale-[1.01] shadow-2xl shadow-purple-500/20 ring-1 ring-purple-400/30 relative h-full space-y-6">
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-purple-500/20 pb-3.5">
                 <div>
-                  <span className="text-[9px] font-mono font-black text-purple-400 uppercase tracking-widest block">PACK ESTUDIO</span>
-                  <h4 className="text-lg font-black text-white uppercase tracking-wide">FUTURA Master</h4>
+                  <span className="text-[9px] font-mono font-black text-purple-400 uppercase tracking-widest block">MEMBRESÍA ESCALA</span>
+                  <h4 className="text-lg font-black text-white uppercase tracking-wide">FUTURA Agency</h4>
                 </div>
                 <div className="text-right">
                   <div className="flex items-baseline justify-end gap-1">
-                    <span className="text-2xl font-mono font-black text-purple-300">30.00</span>
-                    <span className="text-[10px] text-slate-400 font-mono">USD</span>
+                    <span className="text-2xl font-mono font-black text-purple-300">45.00</span>
+                    <span className="text-[10px] text-slate-400 font-mono">USD/mes</span>
                   </div>
-                  <span className="text-[8.5px] text-purple-400 uppercase tracking-wider block font-mono">Pago Único • Sin Vencimiento</span>
+                  <span className="text-[8.5px] text-purple-400 uppercase tracking-wider block font-mono">~Bs. {calculateBs(45)}</span>
                 </div>
               </div>
 
               <div className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-purple-950/70 via-[#1e0f3d] to-[#0a0515] border border-purple-400/50 shadow-2xl shadow-purple-500/20 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[9px] font-mono font-black text-purple-300 uppercase tracking-widest flex items-center gap-1.5">
-                    <Crown className="w-3.5 h-3.5" /> Fichas de Creación
+                    <Crown className="w-3.5 h-3.5" /> Capacidad Mensual
                   </span>
                   <span className="px-2 py-0.5 bg-purple-500/30 border border-purple-400/60 rounded-md text-purple-200 text-[8.5px] font-mono font-black uppercase tracking-wider shadow-sm">
                     8K MASTER
@@ -989,18 +1006,18 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
                   </div>
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-3xl font-mono font-black text-white">100</span>
-                      <span className="text-xs font-bold text-purple-200 uppercase tracking-wide">Fichas Visuales</span>
+                      <span className="text-3xl font-mono font-black text-white">150</span>
+                      <span className="text-xs font-bold text-purple-200 uppercase tracking-wide">Diseños / mes</span>
                     </div>
                     <p className="text-[10px] font-mono text-purple-300 font-medium">
-                      $0.30 USD por creación final (Ahorro Máximo 30%)
+                      +2,500 asesorías IA al mes · Multimarca VIP
                     </p>
                   </div>
                 </div>
 
                 <div className="pt-2 border-t border-purple-500/20 flex items-center gap-2 text-[11px] text-purple-200">
                   <Crown className="w-3.5 h-3.5 text-purple-300 shrink-0" />
-                  <span>100 Diseños (Flyers, Mockups o 25 marcas completas).</span>
+                  <span>150 Diseños para manejar múltiples empresas.</span>
                 </div>
               </div>
 
@@ -1015,78 +1032,70 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                  <span>Descargas en máxima resolución sin marcas de agua</span>
+                  <span>Atención prioritaria directa con el creador</span>
                 </li>
               </ul>
             </div>
 
             <button
               type="button"
-              onClick={() => handleSelectPlan('pack_30', 'Pack Estudio Master (100 Fichas)', 30.00)}
+              onClick={() => handleSelectPlan('agency', 'Membresía FUTURA Agency (150 Diseños)', 45.00)}
               className="w-full py-3 bg-gradient-to-r from-purple-600 via-purple-500 to-indigo-600 hover:opacity-90 text-white rounded-xl text-xs font-mono uppercase font-black tracking-wider cursor-pointer text-center transition-all shadow-xl shadow-purple-500/30 hover:scale-[1.02] mt-2"
             >
-              Comprar 100 Fichas ($30 USD)
+              Activar Agency ($45 USD)
             </button>
           </div>
 
         </div>
       </div>
 
-      {/* PILAR 3: SERVICIO VIP LLAVE EN MANO "HECHO POR FUTURA" ($150 - $300 USD) */}
+      {/* PILAR 3: DISEÑO ESPECIAL HECHO DIRECTO POR NUESTRO DIRECTOR */}
       <div className="bg-gradient-to-br from-[#1c1204] via-[#100a04] to-[#060402] border-2 border-amber-500/50 rounded-3xl p-6 sm:p-8 text-left shadow-2xl relative overflow-hidden">
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
           <div className="space-y-4 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 bg-amber-500/20 border border-amber-500/40 rounded-full text-amber-300 text-[9px] font-mono font-black uppercase tracking-wider">
               <Crown className="w-3.5 h-3.5 text-amber-400" />
-              ALTO IMPACTO • NO MUEVES UN SOLO DEDO
+              ATENCIÓN PERSONALIZADA • PRODUCCIÓN DIRECTA
             </div>
 
             <h3 className="text-3xl sm:text-4xl font-display font-black text-white uppercase tracking-tight">
-              Servicio VIP <span className="text-amber-400">Llave en Mano</span>
+              ¿Necesitas un <span className="text-amber-400">Diseño Especial</span>?
             </h3>
 
             <p className="text-xs sm:text-sm text-slate-300 font-sans leading-relaxed">
-              ¿No tienes tiempo de diseñar o prefieres que los creadores de FUTURA construyan la presencia visual completa de tu negocio? Nosotros nos encargamos de todo con entrega en 48 a 72 horas.
+              Si tu proyecto requiere algo puntual fuera de plantilla —como un dossier B2B, campaña completa con tus marcas, catálogos impresos o desarrollo web a medida— te lo diseño y entrego directamente 1 a 1 sin intermediarios.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <div className="flex items-start gap-2.5 p-3 rounded-xl bg-black/40 border border-amber-500/20">
                 <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span className="text-xs text-slate-200"><strong>Identidad 3D Monumental</strong> (Logo fotorrealista en metal, acrílico o neón).</span>
+                <span className="text-xs text-slate-200"><strong>Campañas y Dossiers a Medida</strong> listos para enviar y vender.</span>
               </div>
               <div className="flex items-start gap-2.5 p-3 rounded-xl bg-black/40 border border-amber-500/20">
                 <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span className="text-xs text-slate-200"><strong>Fachada e Interior 3D</strong> de tu local, salón o showroom comercial.</span>
-              </div>
-              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-black/40 border border-amber-500/20">
-                <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span className="text-xs text-slate-200"><strong>10 Flyers Comerciales</strong> listos para pautar en Instagram y TikTok.</span>
-              </div>
-              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-black/40 border border-amber-500/20">
-                <Check className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span className="text-xs text-slate-200"><strong>Asesoría Estratégica 1 a 1</strong> directa por WhatsApp con el fundador.</span>
+                <span className="text-xs text-slate-200"><strong>Trato Directo por WhatsApp</strong> para definir exactamente lo que necesitas.</span>
               </div>
             </div>
           </div>
 
           <div className="bg-black/60 border border-amber-500/40 rounded-2xl p-6 text-center space-y-4 shrink-0 w-full lg:w-80 shadow-2xl">
             <span className="text-[10px] font-mono text-amber-400 font-bold uppercase tracking-widest block">
-              INVERSIÓN ESTIMADA
+              SOLICITUD DIRECTA
             </span>
-            <div className="text-3xl font-mono font-black text-white">
-              $150 - $300 <span className="text-xs font-sans text-slate-400">USD</span>
+            <div className="text-xl font-mono font-black text-white">
+              Cotización a Medida
             </div>
             <p className="text-[11px] text-slate-400 font-sans leading-relaxed">
-              Precio según el alcance de tu marca (local comercial, empaques o catálogo).
+              Cuéntame tu idea o adjunta tu producto y coordinamos la entrega directa contigo.
             </p>
 
             <a
-              href="https://wa.me/584220596313?text=Hola%20FUTURA,%20quiero%20agendar%20el%20Servicio%20VIP%20Llave%20en%20Mano%20($150-$300)%20para%20transformar%20mi%20marca."
+              href="https://wa.me/584220596313?text=Hola,%20necesito%20un%20dise%C3%B1o%20especial%20hecho%20directamente%20a%20medida%20para%20mi%20empresa."
               target="_blank"
               rel="noreferrer"
               className="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white rounded-xl text-xs font-mono font-black uppercase tracking-wider shadow-xl shadow-emerald-500/20 cursor-pointer flex items-center justify-center gap-2 transition-all hover:scale-[1.02] block"
             >
-              <MessageCircle className="w-4 h-4" /> Hablar por WhatsApp
+              <MessageCircle className="w-4 h-4" /> Solicitar Diseño Especial
             </a>
           </div>
         </div>
@@ -1234,7 +1243,7 @@ export default function MembershipPlans({ profile, onUpdateProfile }: Membership
                   {selectedPlan ? (
                     <span>Envía el monto de tu paquete seleccionado (<strong className="text-white">{selectedPlan.name}</strong>) que corresponde a <strong className="text-brand-primary font-mono">${selectedPlan.price.toFixed(2)} USD</strong> a través de Binance Pay o en Bs por Pago Móvil:</span>
                   ) : (
-                    <span>Envía el monto equivalente de tu paquete seleccionado (Pack Inicio: <strong>$5.00 USD</strong>, Pack Pro: <strong>$15.00 USD</strong>, Pack Master: <strong>$30.00 USD</strong>) a través de Binance Pay o en Bs por Pago Móvil al cambio:</span>
+                    <span>Envía el monto equivalente de tu membresía (Pilot: <strong>$10.00 USD</strong>, Pro: <strong>$22.00 USD</strong>, Agency: <strong>$45.00 USD</strong>) a través de Binance Pay o por Pago Móvil:</span>
                   )}
                 </p>
               </div>

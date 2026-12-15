@@ -1,5 +1,8 @@
 import fs from "fs";
 import path from "path";
+import { getSharedFirestoreDb, stripUndefinedDeep } from "../_utils/firestoreAdmin.js";
+
+const SUPPORT_COLLECTION = "support_tickets";
 
 export interface MessageItem {
   id: string;
@@ -40,7 +43,20 @@ function getStoragePath(): string {
   }
 }
 
-function loadTickets(): Map<string, SupportTicketData> {
+async function loadTickets(): Promise<Map<string, SupportTicketData>> {
+  const db = await getSharedFirestoreDb();
+  if (db) {
+    try {
+      const snap = await db.collection(SUPPORT_COLLECTION).get();
+      snap.forEach((docSnap: any) => {
+        const t = docSnap.data() as SupportTicketData;
+        if (t && t.id) memoryTickets.set(t.id, t);
+      });
+      return memoryTickets;
+    } catch (e) {
+      console.warn("[SUPPORT API] Could not load from Firestore:", e);
+    }
+  }
   if (memoryTickets.size > 0) return memoryTickets;
   try {
     const filePath = getStoragePath();
@@ -67,6 +83,21 @@ function saveTickets() {
   }
 }
 
+async function saveTicketToPersistence(ticket: SupportTicketData) {
+  saveTickets();
+  const db = await getSharedFirestoreDb();
+  if (db && ticket?.id) {
+    try {
+      await db
+        .collection(SUPPORT_COLLECTION)
+        .doc(ticket.id)
+        .set(stripUndefinedDeep(ticket), { merge: true });
+    } catch (e) {
+      console.warn("[SUPPORT API] Could not save ticket to Firestore:", e);
+    }
+  }
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-user-id');
@@ -76,7 +107,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).end();
   }
 
-  loadTickets();
+  await loadTickets();
 
   const { action } = req.query || {};
   const method = req.method;
@@ -145,7 +176,7 @@ export default async function handler(req: any, res: any) {
       }
 
       memoryTickets.set(userId, ticket);
-      saveTickets();
+      await saveTicketToPersistence(ticket);
 
       console.log(`[SUPPORT API] User message received for ticket ${userId} from ${ticket.userEmail}`);
       return res.status(200).json({ success: true, ticket });
@@ -180,7 +211,7 @@ export default async function handler(req: any, res: any) {
       ticket.status = 'open';
 
       memoryTickets.set(ticketId, ticket);
-      saveTickets();
+      await saveTicketToPersistence(ticket);
 
       console.log(`[SUPPORT API] Admin reply sent to ticket ${ticketId}`);
       return res.status(200).json({ success: true, ticket });
@@ -195,7 +226,7 @@ export default async function handler(req: any, res: any) {
         if (unreadByUser !== undefined) ticket.unreadByUser = unreadByUser;
         if (status !== undefined) ticket.status = status;
         memoryTickets.set(ticketId, ticket);
-        saveTickets();
+        await saveTicketToPersistence(ticket);
       }
       return res.status(200).json({ success: true, ticket });
     }

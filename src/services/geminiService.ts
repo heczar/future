@@ -9,6 +9,7 @@ import { generateVectorBrandLogoSVG } from "./brandIntelligenceService";
 import { generateFullSocialCopyPack } from "./creativeCopyOptimizer";
 import { recordOperationEvent } from "./operationsLedgerService";
 import { generateBrandKitFromSelectedLogo } from "../lib/brandKitGenerator";
+import { resolveDesignCommands } from "./designCommandsEngine";
 
 // Secure Hybrid Client/Server Gemini Service Proxy
 // First attempts to use the robust Express API proxy.
@@ -1512,12 +1513,25 @@ export async function generateCreativeImage(
     contactLine?: string;
     location?: string;
     magnificTexture?: string;
+    designCommands?: string[];
+    fontStyle?: string;
   }
 ): Promise<string | null> {
 
   const apiEndpoint = "/api/gemini/generateCreativeImage";
   const compressedRefImage = await compressReferenceImageForApi(metadata?.referenceImage);
   const compressedClientPhoto = await compressReferenceImageForApi(metadata?.clientPhoto);
+
+  const clientCmdPlan = resolveDesignCommands({
+    prompt,
+    explicitCommandIds: metadata?.designCommands,
+    advisoryContext: metadata?.advisoryContext,
+    generationType: metadata?.generationType || 'flyers',
+    hasClientPhoto: Boolean(compressedClientPhoto),
+    hasBrandColors: Boolean(metadata?.colors && metadata.colors.length > 0),
+    hasBrandIdentity: Boolean(metadata?.hasBrandLogo || metadata?.hasClientLogo),
+    isLogo: metadata?.generationType === 'logos'
+  });
 
   const payload = { 
     prompt, 
@@ -1551,7 +1565,9 @@ export async function generateCreativeImage(
     ctaText: metadata?.ctaText,
     contactLine: metadata?.contactLine,
     location: metadata?.location,
-    magnificTexture: metadata?.magnificTexture
+    magnificTexture: metadata?.magnificTexture,
+    designCommands: metadata?.designCommands || clientCmdPlan.allCommands,
+    fontStyle: metadata?.fontStyle
   };
 
   const clientFallback = async () => {
@@ -1584,8 +1600,15 @@ export async function generateCreativeImage(
 
     // Build enhanced prompt with style guidance
     const styleName = metadata?.generationType === 'logos' ? metadata?.logoStyle : metadata?.mockupType;
-    const { prefix, suffix } = getStyledPromptWrappers(metadata?.generationType, styleName, metadata?.colors, metadata?.brandName, metadata?.niche, prompt);
-    let enhancedClientPrompt = `${prefix} ${prompt}. ${suffix}`;
+    const cleanClientPrompt = clientCmdPlan.cleanedPrompt || prompt;
+    const { prefix, suffix } = getStyledPromptWrappers(metadata?.generationType, styleName, metadata?.colors, metadata?.brandName, metadata?.niche, cleanClientPrompt);
+    let enhancedClientPrompt = `${prefix} ${cleanClientPrompt}. ${suffix}`;
+    if (clientCmdPlan.sceneDirectivesEn && metadata?.generationType !== 'logos') {
+      enhancedClientPrompt += ` Intelligent Designer Directives: ${clientCmdPlan.sceneDirectivesEn}.`;
+    }
+    if (clientCmdPlan.negativeConstraintsEn && metadata?.generationType !== 'logos') {
+      enhancedClientPrompt += ` Strictly avoid: ${clientCmdPlan.negativeConstraintsEn}.`;
+    }
     if (metadata?.advisoryContext) {
       enhancedClientPrompt += ` Strategic advisory positioning: ${metadata.advisoryContext}.`;
     }

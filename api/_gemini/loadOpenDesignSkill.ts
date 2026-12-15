@@ -7,6 +7,8 @@
  */
 
 // Curated skill instructions sourced from https://github.com/nexu-io/open-design/tree/main/skills
+import { DESIGN_COMMANDS, getDesignCommandSpec } from '../../src/services/designCommandsEngine.js';
+
 const SKILL_INSTRUCTIONS: Record<string, string> = {
   'brainstorming': `BRAINSTORMING SKILL (Open Design):
 - Generate at least 5 divergent creative directions before converging.
@@ -113,11 +115,22 @@ const SKILL_INSTRUCTIONS: Record<string, string> = {
 - Core concept: Treat design rules as a contract (DESIGN.md) for the visual output.
 - Parameters: Define exact HSL color tokens, typography hierarchy scales, spacing grids, and border radius formulas.
 - Rule: Always enforce the brand DNA (colors, niche, style) strictly onto the canvas or image prompt.
-- Layout: Align elements using standard visual divisions (Rule of Thirds, Golden Ratio).`
+- Layout: Align elements using standard visual divisions (Rule of Thirds, Golden Ratio).`,
+
+  'intelligent-designer': `INTELLIGENT DESIGNER SKILL (FUTURA 24 Tactical Commands + Anti-AI Craft):
+- Formats: /infographic, /stepbystep, /comparison, /pricecard, /featuremap, /sizechart, /howitworks, /faqcard.
+- Seasonal: /christmasset, /mothersday, /blackfriday, /valentine, /summerscene, /rainyscene, /anniversary, /newyear.
+- Anti-AI Guardrails: /keepproduct, /nofakelabel, /brandcolors, /samefont, /lesstext, /fixspelling, /realshadow, /printready.
+- Never invent seals, certifications, prices, measurements, or garbled filler words; match shadows to light direction.`
 };
 
 export function getSkillInstruction(skillName: string): string | null {
-  return SKILL_INSTRUCTIONS[skillName] || null;
+  if (SKILL_INSTRUCTIONS[skillName]) return SKILL_INSTRUCTIONS[skillName];
+  const cmdSpec = getDesignCommandSpec(skillName.replace(/^\//, '').toLowerCase());
+  if (cmdSpec) {
+    return `${cmdSpec.slash} (${cmdSpec.titleEs}): ${cmdSpec.descriptionEs}\nGuidance: ${cmdSpec.advisorGuidanceEs}\nPrompt Directive: ${cmdSpec.promptDirectiveEn}`;
+  }
+  return null;
 }
 
 export function buildSkillsInjection(skillNames: string[]): string {
@@ -150,6 +163,15 @@ export default async function handler(req: any, res: any) {
       skills: Object.entries(SKILL_INSTRUCTIONS).map(([name, instruction]) => ({
         name,
         preview: instruction.split('\n')[0]
+      })),
+      designCommands: DESIGN_COMMANDS.map((c) => ({
+        id: c.id,
+        slash: c.slash,
+        category: c.category,
+        categoryLabel: c.categoryLabel,
+        icon: c.icon,
+        titleEs: c.titleEs,
+        descriptionEs: c.descriptionEs
       }))
     });
   }

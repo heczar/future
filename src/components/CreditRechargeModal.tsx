@@ -25,31 +25,31 @@ interface CreditRechargeModalProps {
 
 const CREDIT_PACKS = [
   {
-    id: 'pack_starter',
-    name: 'Pack Básico',
+    id: 'pilot',
+    name: 'Membresía Pilot',
     credits: 25,
     priceUsd: 10,
     popular: false,
-    badge: 'ENTRADA',
-    description: 'Aprox. 25 flyers comerciales o 6 paquetes de 4 logotipos vectoriales.'
+    badge: 'INICIAL',
+    description: '25 diseños comerciales HD + 180 asesorías IA al mes.'
   },
   {
-    id: 'pack_growth',
-    name: 'Pack Crecimiento',
+    id: 'pro',
+    name: 'Membresía Pro',
     credits: 70,
     priceUsd: 22,
     popular: true,
-    badge: 'MÁS POPULAR',
-    description: 'Campañas completas, producto personalizado, afiches comerciales y manuales de marca.'
+    badge: 'MÁS ELEGIDA',
+    description: '70 diseños 4K, Bóveda completa y marca/RIF automático.'
   },
   {
-    id: 'pack_agency',
-    name: 'Pack Agencia 360°',
+    id: 'agency',
+    name: 'Membresía Agency',
     credits: 150,
     priceUsd: 45,
     popular: false,
-    badge: 'MÁXIMO VALOR',
-    description: 'Producción intensiva 8K para marcas, comercios y agencias publicitarias.'
+    badge: 'ESCALA 8K',
+    description: '150 diseños 8K y gestión multimarca prioritaria.'
   }
 ];
 
@@ -96,12 +96,14 @@ export default function CreditRechargeModal({
   const userIdentifier = profile?.email || profile?.name || 'Cliente FUTURA';
   const adminPhoneWhatsApp = '584220596313'; // FUTURA Official WhatsApp
 
-  const handleSendToWhatsApp = async (e: React.FormEvent) => {
+  const [reportSubmittedDone, setReportSubmittedDone] = useState(false);
+
+  const handleSendToWhatsApp = async (e: React.FormEvent, openWhatsAppAfter = false) => {
     e.preventDefault();
-    const finalPhone = (paymentPhone || profile?.phone || '').trim();
+    const finalPhone = (paymentPhone || profile?.phone || 'Sin teléfono').trim();
     const finalEmail = (paymentEmail || profile?.email || '').trim().toLowerCase();
 
-    if (!reference.trim() || !finalPhone) {
+    if (!reference.trim() || (!paymentPhone.trim() && !profile?.phone)) {
       showToast('⚠️ Ingresa tu teléfono y el número de referencia');
       return;
     }
@@ -111,19 +113,18 @@ export default function CreditRechargeModal({
 
     // Pre-structured WhatsApp text for FUTURA WhatsApp (+58 422-0596313)
     const waText = 
-      `Hola FUTURA 👋 Vengo de la plataforma a consignar mi captura de pago para recargar créditos:\n\n` +
-      `📦 *Paquete:* ${selectedPack.name} (+${selectedPack.credits} Créditos)\n` +
+      `Hola FUTURA 👋 Vengo de la plataforma a consignar mi captura de pago:\n\n` +
+      `📦 *Membresía:* ${selectedPack.name} (${selectedPack.credits} Diseños)\n` +
       `💰 *Monto:* $${selectedPack.priceUsd} USD${paymentMethod === 'pagomovil' ? ` (~Bs. ${amountBs})` : ''}\n` +
       `🏦 *Método de Pago:* ${methodLabel}\n` +
       `🔢 *Número de Referencia:* ${reference.trim()}\n` +
       `👤 *Correo:* ${finalEmail || userIdentifier}\n` +
       `📱 *Teléfono Móvil:* ${finalPhone}\n` +
-      `\nAdjunto por aquí la captura de mi comprobante para la acreditación inmediata. 🚀`;
+      `\nAdjunto mi comprobante para activación rápida.`;
 
     const whatsappDirectUrl = `https://wa.me/${adminPhoneWhatsApp}?text=${encodeURIComponent(waText)}`;
 
     try {
-      // 1. Enviar reporte al backend para registro en auditoría y soporte
       await fetch('/api/support/submit-payment-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -132,7 +133,7 @@ export default function CreditRechargeModal({
           userEmail: finalEmail,
           userName: profile?.name || 'Cliente',
           planId: selectedPack.id,
-          planName: `${selectedPack.name} (+${selectedPack.credits} Créditos)`,
+          planName: `${selectedPack.name} (${selectedPack.credits} Diseños)`,
           amountUsd: selectedPack.priceUsd,
           paymentMethod: methodLabel,
           senderAccount: finalPhone,
@@ -142,22 +143,29 @@ export default function CreditRechargeModal({
       }).catch(err => console.warn("Payment report log err:", err));
 
       if (onPaymentReported) {
-        onPaymentReported({
+        await Promise.resolve(onPaymentReported({
           pack: selectedPack,
           reference: reference.trim(),
-          method: paymentMethod
-        });
+          method: paymentMethod,
+          phone: finalPhone,
+          email: finalEmail,
+          amountBs
+        }));
       }
 
-      showToast('🚀 Abriendo WhatsApp para enviar la comprobación...');
-      // 2. Abrir WhatsApp directamente
-      window.open(whatsappDirectUrl, '_blank');
-      onClose();
+      if (openWhatsAppAfter) {
+        window.open(whatsappDirectUrl, '_blank');
+        onClose();
+      } else {
+        setReportSubmittedDone(true);
+        showToast('✅ ¡Pago reportado! Activaremos tu membresía en minutos.');
+      }
     } catch (err: any) {
       console.error("Error submitting report:", err);
-      // Even if API fails, open WhatsApp directly
-      window.open(whatsappDirectUrl, '_blank');
-      onClose();
+      if (openWhatsAppAfter) {
+        window.open(whatsappDirectUrl, '_blank');
+        onClose();
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -180,13 +188,13 @@ export default function CreditRechargeModal({
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-display font-black text-white tracking-wide flex items-center gap-2">
-                Recargar Créditos
+                Activar Membresía
                 <span className="text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full">
-                  DIRECTO
+                  RÁPIDO
                 </span>
               </h2>
               <p className="text-xs text-slate-400 font-sans">
-                Activa tokens para renderizar logotipos 8K, flyers comerciales y producto personalizado.
+                Elige tu plan, copia los datos en 1 clic e ingresa solo la referencia.
               </p>
             </div>
           </div>
@@ -296,6 +304,14 @@ export default function CreditRechargeModal({
                   Bs. {amountBs} <span className="text-[9px] text-slate-400 font-normal">(${selectedPack.priceUsd} USD)</span>
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={() => copyToClipboard(`Banco: 0102 BDV | CI: 24829302 | Tel: 04129486239 | Monto: ${amountBs} Bs`, 'pmAll', 'Datos completos Pago Móvil')}
+                className="w-full py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 font-mono text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              >
+                {copiedKey === 'pmAll' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>Copiar todos los datos de Pago Móvil (1 clic)</span>
+              </button>
               <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">Bancos Autorizados:</span>
@@ -376,15 +392,38 @@ export default function CreditRechargeModal({
           )}
         </div>
 
-        {/* Formulario de Comprobante / Envío a WhatsApp */}
-        <form onSubmit={handleSendToWhatsApp} className="space-y-3">
+        {/* Formulario Simple (Auto-llenado desde perfil + Referencia) */}
+        {reportSubmittedDone ? (
+          <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-center space-y-2.5">
+            <p className="text-sm font-bold text-emerald-300">✅ ¡Pago reportado con éxito!</p>
+            <p className="text-xs text-slate-300">Referencia #{reference} registrada. Activaremos tu membresía en breve.</p>
+            <div className="flex gap-2 justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => { setReportSubmittedDone(false); onClose(); }}
+                className="px-4 py-2 rounded-xl bg-emerald-500 text-black font-mono text-xs font-bold cursor-pointer"
+              >
+                Volver al Estudio
+              </button>
+              <a
+                href={`https://wa.me/${adminPhoneWhatsApp}?text=${encodeURIComponent(`Hola, ya reporté mi pago de ${selectedPack.name} Ref: ${reference} desde ${paymentEmail || userIdentifier}.`)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-mono text-xs font-bold"
+              >
+                Enviar captura opcional
+              </a>
+            </div>
+          </div>
+        ) : (
+        <form onSubmit={(e) => handleSendToWhatsApp(e, false)} className="space-y-3">
           <label className="text-xs font-mono font-bold text-slate-300 uppercase tracking-wider block">
-            3. Reportar Pago y Enviar Comprobante al WhatsApp:
+            3. Confirmar Pago (1 solo paso):
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
               <label className="text-[9px] font-mono font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                Correo (Gmail):
+                Correo:
               </label>
               <input
                 type="email"
@@ -397,7 +436,7 @@ export default function CreditRechargeModal({
             </div>
             <div>
               <label className="text-[9px] font-mono font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                Teléfono / WhatsApp Móvil:
+                Teléfono Móvil:
               </label>
               <input
                 type="tel"
@@ -410,28 +449,40 @@ export default function CreditRechargeModal({
             </div>
             <div>
               <label className="text-[9px] font-mono font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                N° de Referencia:
+                N° Referencia:
               </label>
               <input
                 type="text"
                 required
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
-                placeholder="Referencia (4 a 8 dígitos)"
+                placeholder="Últimos dígitos o TxID"
                 className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 font-mono text-xs focus:outline-none focus:border-brand-primary"
               />
             </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-mono font-black text-xs uppercase tracking-wider shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-95 cursor-pointer disabled:opacity-50"
-          >
-            <MessageCircle className="w-4 h-4 fill-slate-950" />
-            <span>Consignar Comprobante al WhatsApp (+58 422-0596313)</span>
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-mono font-black text-xs uppercase tracking-wider shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>Reportar y Activar Plan</span>
+            </button>
+            <a
+              href={`https://wa.me/${adminPhoneWhatsApp}?text=${encodeURIComponent(`Hola, necesito un diseño especial a medida o ayuda con mi pago de ${selectedPack.name}.`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full py-3 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all"
+            >
+              <MessageCircle className="w-4 h-4 text-emerald-400" />
+              <span>Diseño Especial / Captura</span>
+            </a>
+          </div>
         </form>
+        )}
 
         {/* Footer Informativo */}
         <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-[10px] text-slate-500 font-mono">

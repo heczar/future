@@ -51,6 +51,9 @@ interface SidebarProps {
 export default function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, profile, onOpenAuth }: SidebarProps) {
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy'>('terms');
+  const [showEcosystemMenu, setShowEcosystemMenu] = useState(() =>
+    ['advisory', 'copys', 'ecosistema', 'hackathon', 'assetguard', 'soluciones', 'sandbox', 'biblioteca', 'quienes_somos', 'showcase', 'brand_pack', 'support', 'profile'].includes(activeTab)
+  );
   const isMaster = auth.currentUser?.email?.toLowerCase() === 'heczaroficial@gmail.com' || profile?.roles?.includes('Administrador Principal');
 
   // Lock background scroll on mobile devices when sidebar drawer is expanded
@@ -118,56 +121,12 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, pr
 
   const menuGroups = [
     {
-      title: "1 · Atención & Ecosistema",
-      items: [
-        {
-          id: 'advisory',
-          label: 'Hub Atención & SPE',
-          icon: Layers,
-          color: 'text-violet-400',
-          badge: isMaster ? 'MASTER' : '14 DÍAS',
-          badgeClass: 'bg-violet-500/20 border-violet-400/40 text-violet-300 font-bold',
-          accentBg: 'bg-violet-600/25 border-violet-400/60 text-white font-bold shadow-[0_0_20px_rgba(139,92,246,0.35)] scale-[1.01]',
-          indicatorColor: 'bg-violet-400 shadow-[0_0_12px_#a78bfa]'
-        },
-        {
-          id: 'sandbox',
-          label: 'Entorno de Pruebas',
-          icon: FlaskConical,
-          color: 'text-emerald-400',
-          badge: 'EN VIVO',
-          badgeClass: 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300 font-bold',
-          accentBg: 'bg-emerald-600/25 border-emerald-400/60 text-white font-bold shadow-[0_0_20px_rgba(16,185,129,0.35)] scale-[1.01]',
-          indicatorColor: 'bg-emerald-400 shadow-[0_0_12px_#34d399]'
-        },
-        {
-          id: 'biblioteca',
-          label: 'Biblioteca PDF',
-          icon: BookOpen,
-          color: 'text-cyan-400',
-          badge: '15 PDFs',
-          badgeClass: 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300 font-bold',
-          accentBg: 'bg-cyan-600/25 border-cyan-400/60 text-white font-bold shadow-[0_0_20px_rgba(6,182,212,0.35)] scale-[1.01]',
-          indicatorColor: 'bg-cyan-400 shadow-[0_0_12px_#22d3ee]'
-        },
-        {
-          id: 'quienes_somos',
-          label: 'Quiénes Somos · Logros',
-          icon: Building2,
-          color: 'text-cyan-400',
-          badge: '4°·11°',
-          badgeClass: 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300 font-bold',
-          accentBg: 'bg-cyan-600/25 border-cyan-400/60 text-white font-bold shadow-[0_0_20px_rgba(6,182,212,0.35)] scale-[1.01]',
-          indicatorColor: 'bg-cyan-400 shadow-[0_0_12px_#22d3ee]'
-        }
-      ]
-    },
-    {
-      title: "2 · Estudio Creativo IA",
+      title: "Menú Principal",
+      collapsible: false,
       items: [
         { 
           id: 'studio', 
-          label: 'FUTURA Chat IA', 
+          label: 'Crear con IA', 
           icon: Sparkles,
           color: 'text-brand-primary',
           isStarEngine: true,
@@ -177,21 +136,47 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, pr
         },
         { 
           id: 'brands', 
-          label: 'Bóveda de Marcas', 
+          label: 'Mis Diseños (Bóveda)', 
           icon: Briefcase,
           color: 'text-amber-400',
           accentBg: 'bg-amber-500/20 border-amber-400/60 text-white font-bold shadow-[0_0_20px_rgba(245,158,11,0.3)] scale-[1.01]',
           indicatorColor: 'bg-amber-400 shadow-[0_0_12px_#fbbf24]'
         },
+        {
+          id: 'ramaxservices',
+          label: 'Stock & Catálogo B2B',
+          icon: Package,
+          color: 'text-sky-400',
+          badge: 'B2B',
+          badgeClass: 'bg-sky-500/20 border-sky-400/40 text-sky-300 font-bold',
+          accentBg: 'bg-sky-500/20 border-sky-400/60 text-white font-bold shadow-[0_0_20px_rgba(14,165,233,0.3)] scale-[1.01]',
+          indicatorColor: 'bg-sky-400 shadow-[0_0_12px_#38bdf8]'
+        },
         { 
-          id: 'showcase', 
-          label: 'Identidad & Muestra', 
+          id: 'pro', 
+          label: 'Membresías', 
+          icon: Crown,
+          color: 'text-amber-400',
+          badge: 'PLANES',
+          badgeClass: 'bg-amber-500/15 border-amber-500/30 text-amber-300 font-bold',
+          accentBg: 'bg-amber-500/20 border-amber-400/60 text-white font-bold shadow-[0_0_20px_rgba(245,158,11,0.3)] scale-[1.01]',
+          indicatorColor: 'bg-amber-400 shadow-[0_0_12px_#fbbf24]'
+        },
+      ]
+    },
+    {
+      title: "Ecosistema & Soporte",
+      collapsible: true,
+      items: [
+        {
+          id: 'advisory',
+          label: 'Asesoría SPE',
           icon: Layers,
-          color: 'text-cyan-400',
-          badge: '8K',
-          badgeClass: 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 font-bold',
-          accentBg: 'bg-cyan-500/20 border-cyan-400/60 text-white font-bold shadow-[0_0_20px_rgba(6,182,212,0.3)] scale-[1.01]',
-          indicatorColor: 'bg-cyan-400 shadow-[0_0_12px_#22d3ee]'
+          color: 'text-violet-400',
+          badge: 'SPE',
+          badgeClass: 'bg-violet-500/20 border-violet-400/40 text-violet-300 font-bold',
+          accentBg: 'bg-violet-600/25 border-violet-400/60 text-white font-bold shadow-[0_0_20px_rgba(139,92,246,0.35)] scale-[1.01]',
+          indicatorColor: 'bg-violet-400 shadow-[0_0_12px_#a78bfa]'
         },
         { 
           id: 'brand_pack', 
@@ -201,18 +186,37 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, pr
           accentBg: 'bg-emerald-500/20 border-emerald-400/60 text-white font-bold shadow-[0_0_20px_rgba(16,185,129,0.3)] scale-[1.01]',
           indicatorColor: 'bg-emerald-400 shadow-[0_0_12px_#34d399]'
         },
-      ]
-    },
-    {
-      title: "3 · Cuenta & Soporte",
-      items: [
         { 
-          id: 'pro', 
-          label: 'Membresía & Tokens', 
-          icon: Crown,
-          color: 'text-amber-400',
-          accentBg: 'bg-amber-500/20 border-amber-400/60 text-white font-bold shadow-[0_0_20px_rgba(245,158,11,0.3)] scale-[1.01]',
-          indicatorColor: 'bg-amber-400 shadow-[0_0_12px_#fbbf24]'
+          id: 'showcase', 
+          label: 'Galería 8K', 
+          icon: ImageIcon,
+          color: 'text-cyan-400',
+          accentBg: 'bg-cyan-500/20 border-cyan-400/60 text-white font-bold shadow-[0_0_20px_rgba(6,182,212,0.3)] scale-[1.01]',
+          indicatorColor: 'bg-cyan-400 shadow-[0_0_12px_#22d3ee]'
+        },
+        {
+          id: 'sandbox',
+          label: 'Entorno de Pruebas',
+          icon: FlaskConical,
+          color: 'text-emerald-400',
+          accentBg: 'bg-emerald-600/25 border-emerald-400/60 text-white font-bold shadow-[0_0_20px_rgba(16,185,129,0.35)] scale-[1.01]',
+          indicatorColor: 'bg-emerald-400 shadow-[0_0_12px_#34d399]'
+        },
+        {
+          id: 'biblioteca',
+          label: 'Biblioteca PDF',
+          icon: BookOpen,
+          color: 'text-cyan-400',
+          accentBg: 'bg-cyan-600/25 border-cyan-400/60 text-white font-bold shadow-[0_0_20px_rgba(6,182,212,0.35)] scale-[1.01]',
+          indicatorColor: 'bg-cyan-400 shadow-[0_0_12px_#22d3ee]'
+        },
+        {
+          id: 'quienes_somos',
+          label: 'Quiénes Somos · Logros',
+          icon: Building2,
+          color: 'text-cyan-400',
+          accentBg: 'bg-cyan-600/25 border-cyan-400/60 text-white font-bold shadow-[0_0_20px_rgba(6,182,212,0.35)] scale-[1.01]',
+          indicatorColor: 'bg-cyan-400 shadow-[0_0_12px_#22d3ee]'
         },
         { 
           id: 'support', 
@@ -229,27 +233,13 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, pr
           color: 'text-sky-400',
           accentBg: 'bg-sky-500/20 border-sky-400/60 text-white font-bold shadow-[0_0_20px_rgba(56,189,248,0.3)] scale-[1.01]',
           indicatorColor: 'bg-sky-400 shadow-[0_0_12px_#38bdf8]'
-        },
-      ]
-    },
-    {
-      title: "4 · División Ramax C.A.",
-      items: [
-        {
-          id: 'ramaxservices',
-          label: 'RMax Services · Stock',
-          icon: Package,
-          color: 'text-sky-400',
-          badge: 'C.A.',
-          badgeClass: 'bg-sky-500/20 border-sky-400/40 text-sky-300 font-bold',
-          accentBg: 'bg-sky-500/20 border-sky-400/60 text-white font-bold shadow-[0_0_20px_rgba(14,165,233,0.3)] scale-[1.01]',
-          indicatorColor: 'bg-sky-400 shadow-[0_0_12px_#38bdf8]'
         }
       ]
     },
     ...(salesAndAdminItems.length > 0 ? [
       {
         title: "Ventas & Administración",
+        collapsible: false,
         items: salesAndAdminItems.map(it => ({
           ...it,
           color: 'text-indigo-400',
@@ -337,15 +327,36 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, pr
 
         {/* Scrollable Nav on mobile & desktop with continuous flow */}
         <nav className="flex-1 px-3 py-2 space-y-4 overflow-y-auto overscroll-contain min-h-0 text-left scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent">
-          {menuGroups.map((group, gIdx) => (
+          {menuGroups.map((group: any, gIdx) => {
+            const isCollapsed = group.collapsible && !showEcosystemMenu;
+            return (
             <div key={gIdx} className="space-y-1.5">
-              <div className="px-3 flex items-center gap-2">
-                <span className="w-1 h-1 rounded-full bg-brand-primary/50" />
-                <span className="text-[9.5px] font-mono font-black text-slate-400 uppercase tracking-widest block">
-                  {group.title}
-                </span>
-              </div>
+              {group.collapsible ? (
+                <button
+                  type="button"
+                  onClick={() => setShowEcosystemMenu((v) => !v)}
+                  className="w-full px-3 py-1.5 rounded-lg hover:bg-white/5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="w-1 h-1 rounded-full bg-slate-500" />
+                    <span className="text-[9.5px] font-mono font-black text-slate-400 uppercase tracking-widest">
+                      {group.title}
+                    </span>
+                  </span>
+                  <span className="text-[9px] font-mono text-slate-500">
+                    {showEcosystemMenu ? 'Ocultar ▲' : 'Ver todo ▼'}
+                  </span>
+                </button>
+              ) : (
+                <div className="px-3 flex items-center gap-2">
+                  <span className="w-1 h-1 rounded-full bg-brand-primary/50" />
+                  <span className="text-[9.5px] font-mono font-black text-slate-400 uppercase tracking-widest block">
+                    {group.title}
+                  </span>
+                </div>
+              )}
 
+              {!isCollapsed && (
               <div className="space-y-1">
                 {group.items.map((item: any) => {
                   const effectiveActiveTab = (!activeTab || activeTab === '') ? 'studio' : activeTab;
@@ -505,8 +516,10 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, pr
                   );
                 })}
               </div>
+              )}
             </div>
-          ))}
+            );
+          })}
 
           {/* ⚡ CONTADOR DE CRÉDITOS Y CUOTA DE DISEÑO DISPONIBLE (DENTRO DEL SCROLL) */}
           <div className="pt-2 pb-2">

@@ -39,6 +39,7 @@ import https from 'https';
 import { getAiClient, callWithRetry, callMultiProviderLlm } from "./utils.js";
 import { buildSkillsInjection } from "./loadOpenDesignSkill.js";
 import { generateVectorBrandLogoSVG } from "../../src/services/brandIntelligenceService.js";
+import { resolveDesignCommands } from "../../src/services/designCommandsEngine.js";
 import { recordServerInferenceLog } from "../_admin/inferenceLogs.js";
 import { applyFuturaWatermark } from "../_utils/watermark.js";
 import { whatsAppStore } from "../_whatchimp/store.js";
@@ -506,7 +507,9 @@ export default async function handler(req: any, res: any) {
     contactLine: customContactLine,
     location: customLocation,
     magnificTexture: customMagnificTexture,
-    textureStyle
+    textureStyle,
+    designCommands: rawDesignCommands,
+    fontStyle: preferredFontStyle
   } = req.body || {};
 
   const isCorrection = rawIsCorrection === true || 
@@ -520,6 +523,21 @@ export default async function handler(req: any, res: any) {
                  (prompt || "").toLowerCase().includes("symbol") || 
                  (prompt || "").toLowerCase().includes("isotipo") || 
                  (prompt || "").toLowerCase().includes("logotipo"));
+
+  const resolvedDesignPlan = resolveDesignCommands({
+    prompt: prompt || '',
+    explicitCommandIds: Array.isArray(rawDesignCommands) ? rawDesignCommands : [],
+    advisoryContext: advisoryContext || '',
+    generationType: generationType || (isLogo ? 'logos' : 'flyers'),
+    hasClientPhoto: Boolean(clientPhoto && typeof clientPhoto === 'string' && clientPhoto.trim().length > 30),
+    hasBrandColors: Array.isArray(colors) && colors.length > 0,
+    hasBrandIdentity: Boolean(brandName && String(brandName).trim().length > 1 && (hasBrandLogo || hasClientLogo || isCorrection)),
+    isLogo
+  });
+  const effectivePrompt = resolvedDesignPlan.cleanedPrompt || prompt || '';
+  if (resolvedDesignPlan.allCommands.length > 0) {
+    console.log(`[FUTURA DESIGNER] 🧠 Comandos activos: ${resolvedDesignPlan.summaryBadgesEs.join(' ')}`);
+  }
 
   // REGLA FUNDAMENTAL DE NEGOCIO: TOGETHER AI (IDEOGRAM 4.0) ES EXCLUSIVO PARA MEMBRESÍAS PAGAS.
   // Usuarios gratuitos o demo usan el motor libre (Pollinations FLUX) para proteger ingresos y cero gasto de tokens.
@@ -1285,9 +1303,9 @@ export default async function handler(req: any, res: any) {
   }
 
   // Build the English-optimized prompt
-  let englishPrompt = prompt || "professional brand design";
+  let englishPrompt = effectivePrompt || "professional brand design";
   try {
-    console.log(`[FUTURA SERVER] Translating/optimizing prompt using Open Design aesthetics: "${prompt}"`);
+    console.log(`[FUTURA SERVER] Translating/optimizing prompt using Open Design aesthetics: "${effectivePrompt}"`);
     
     let optimizerInstruction = "";
     if (isLogo) {
@@ -1380,7 +1398,10 @@ INTERPRETATION RULES:
 
          ${brandIdentity}
          ${nicheIdentity}
-         USER REQUEST: "${prompt}"
+         USER REQUEST: "${effectivePrompt}"
+         ${resolvedDesignPlan.sceneDirectivesEn ? `ACTIVE SMART DESIGN COMMANDS:\n         ${resolvedDesignPlan.sceneDirectivesEn}` : ''}
+         ${resolvedDesignPlan.enforceLessText ? 'KEEP LAYOUT ULTRA-MINIMAL WITH >=45% BREATHABLE NEGATIVE SPACE.' : ''}
+         ${resolvedDesignPlan.enforceKeepProduct && clientPhoto ? 'KEEP UPLOADED PRODUCT PHOTO 100% UNCHANGED IN SILHOUETTE, LABEL & COLORS — REPLACE ONLY BACKGROUND & LIGHTING.' : ''}
 
          CRITICAL SUBJECT GROUNDING DIRECTIVE FOR ALL 20+ SECTORS:
          0. RETAIL, OFFERS, DISCOUNTS, STORES & SHOPPING: Elegant high-end commercial retail display, modern minimalist pedestals with luxury shopping bags, gift boxes with satin ribbons, seasonal sale showcase with warm golden spotlighting and spacious advertising background for discount headlines.
@@ -1455,8 +1476,8 @@ Return ONLY an ultra-precise, descriptive English prompt (under 60 words) descri
     const openDesignInjection = isLogo 
       ? "" 
       : (generationType === 'products' 
-          ? "" 
-          : buildSkillsInjection(['enhance-prompt', 'creative-director', 'design-contract', 'linear-aesthetic', 'stripe-aesthetic']));
+          ? buildSkillsInjection(['enhance-prompt', 'design-contract', 'intelligent-designer'])
+          : buildSkillsInjection(['enhance-prompt', 'creative-director', 'design-contract', 'linear-aesthetic', 'stripe-aesthetic', 'intelligent-designer']));
           
     const advisoryInjection = (!isLogo && generationType !== 'products' && advisoryContext?.trim()) 
       ? `\nSTRATEGIC ADVISORY CONTEXT & POSITIONING FROM ADVISOR CHAT:\n"${advisoryContext.trim()}"\nEnsure the visual choices, mood, and brand expression align with these strategic advisor recommendations.\n` 
@@ -1464,7 +1485,7 @@ Return ONLY an ultra-precise, descriptive English prompt (under 60 words) descri
 
     englishPrompt = await callMultiProviderLlm({
       systemPrompt: `${optimizerInstruction}\n${advisoryInjection}\n${openDesignInjection}`,
-      userPrompt: `Spanish Request: "${prompt}"`,
+      userPrompt: `Spanish Request: "${effectivePrompt}"`,
       customGeminiKey: customKey,
       customNvidiaKey: nvidiaKey
     });
@@ -1700,7 +1721,13 @@ Return ONLY an ultra-precise, descriptive English prompt (under 60 words) descri
       }
     }
 
-    enhancedPrompt = `Hyper-realistic luxury 3D commercial product mockup for brand "${cleanBrand}": ${mockupSubject}.${refProductNote} The product item is prominently, sharply and cleanly branded with the official brand name "${cleanBrand}" beautifully embossed, engraved or printed in crisp high-end typography and crisp brand icon. STRICT BRAND HARMONY: corporate color palette in ${colorPhrase}. Displayed on a luxury studio pedestal with dramatic cinematic commercial advertising lighting, soft realistic shadows, pristine surface textures, 8k resolution advertising photography masterpiece. NO generic unprinted white boxes, NO blank templates, NO watermark, NO extraneous text.`;
+    const commandRulesForProduct = resolvedDesignPlan.sceneDirectivesEn
+      ? ` INTELLIGENT DESIGNER DIRECTIVES: ${resolvedDesignPlan.sceneDirectivesEn}.`
+      : '';
+    const extraProductNeg = resolvedDesignPlan.negativeConstraintsEn
+      ? ` Strictly avoid: ${resolvedDesignPlan.negativeConstraintsEn}.`
+      : '';
+    enhancedPrompt = `Hyper-realistic luxury 3D commercial product mockup for brand "${cleanBrand}": ${mockupSubject}.${refProductNote} The product item is prominently, sharply and cleanly branded with the official brand name "${cleanBrand}" beautifully embossed, engraved or printed in crisp high-end typography and crisp brand icon. STRICT BRAND HARMONY: corporate color palette in ${colorPhrase}. Displayed on a luxury studio pedestal with dramatic cinematic commercial advertising lighting, soft realistic shadows, pristine surface textures, 8k resolution advertising photography masterpiece.${commandRulesForProduct}${extraProductNeg} NO generic unprinted white boxes, NO blank templates, NO watermark, NO extraneous text.`;
   } else {
     if (isFlyer || generationType === 'flyers') {
       const cleanBrand = (brandName && brandName.trim()) || "Brand";
@@ -1823,7 +1850,8 @@ Return ONLY an ultra-precise, descriptive English prompt (under 60 words) descri
 
       let promotionalOffersDirective = "";
       if (productLines.length > 0) {
-        const formattedOffers = productLines.slice(0, 4).map(p => `"${p.toUpperCase()}"`).join(', ');
+        const maxOfferLines = resolvedDesignPlan.enforceLessText ? 2 : 4;
+        const formattedOffers = productLines.slice(0, maxOfferLines).map(p => `"${p.toUpperCase()}"`).join(', ');
         promotionalOffersDirective = `Integrated into the scene, striking commercial promotional graphic callouts and clean stylized price badges displaying: ${formattedOffers} in crisp, perfectly spelled advertising lettering.`;
       }
 
@@ -1846,7 +1874,17 @@ Return ONLY an ultra-precise, descriptive English prompt (under 60 words) descri
         ? `MAGNIFIC ULTRA-TEXTURE & SHARPNESS DIRECTIVE: ${customMagnificTexture}. 8K resolution, hyper-detailed tactile surface micro-textures, ray-traced ambient occlusion, crystalline specular highlights, razor-sharp edge contrast, zero digital noise or blur.`
         : `MAGNIFIC ULTRA-TEXTURE & SHARPNESS DIRECTIVE: 8K hyper-resolution commercial advertising photography, hyper-detailed tactile surface micro-textures (sizzle and moisture on culinary dishes, crisp thread weave on textiles, specular ray-traced reflections on metals and glass), pristine edge clarity, zero noise, zero optical blur.`;
 
-      enhancedPrompt = `Professional commercial advertising marketing poster for "${cleanBrand}". Vertical social media composition. ${headerDirective} ${headlineDirective} In the central focal area, authentic commercial photography of ${flyerScene}. ${activeTreatment.lighting}. ${activeTreatment.camera}. ${promotionalOffersDirective} ${footerDirective} ${legalSpaceDirective} Natural harmonious color scheme matching ${colorPhrase}. Clean, elegant commercial photography, realistic textures, appetizing and authentic presentation, soft studio lighting. STRICT TYPOGRAPHY DIRECTIVE: Render ONLY the explicit words and prices in quotes. ZERO synthetic glowing neon, ZERO distorted characters, ZERO fake filler text paragraphs, ZERO pseudo-Latin or alien gibberish. Clean advertising layout.`;
+      const smartCommandsDirective = resolvedDesignPlan.sceneDirectivesEn
+        ? ` SMART DESIGNER COMMANDS: ${resolvedDesignPlan.sceneDirectivesEn}`
+        : '';
+      const fontConsistencyDirective = (resolvedDesignPlan.enforceSameFont || preferredFontStyle)
+        ? ` Unified consistent geometric typography lock${preferredFontStyle ? ` (${preferredFontStyle})` : ''} across all text elements.`
+        : '';
+      const smartNegatives = resolvedDesignPlan.negativeConstraintsEn
+        ? ` STRICT ANTI-AI EXCLUSIONS: Zero ${resolvedDesignPlan.negativeConstraintsEn}.`
+        : '';
+
+      enhancedPrompt = `Professional commercial advertising marketing poster for "${cleanBrand}". ${aspectDescriptor} composition. ${headerDirective} ${headlineDirective} In the central focal area, authentic commercial photography of ${flyerScene}. ${activeTreatment.lighting}. ${activeTreatment.camera}. ${promotionalOffersDirective} ${footerDirective} ${legalSpaceDirective}${smartCommandsDirective}${fontConsistencyDirective} ${magnificDirective} Natural harmonious color scheme matching ${colorPhrase}. Clean, elegant commercial photography, realistic textures, appetizing and authentic presentation, soft studio lighting.${smartNegatives} STRICT TYPOGRAPHY DIRECTIVE: Render ONLY the explicit words and prices in quotes. ZERO synthetic glowing neon, ZERO distorted characters, ZERO fake filler text paragraphs, ZERO pseudo-Latin or alien gibberish. Clean advertising layout.`;
     } else {
       const { prefix, suffix } = getStyledPromptWrappers(generationType as any, activeStyleName, activeEffectiveColors, brandName);
       enhancedPrompt = `${prefix} ${englishPrompt}. ${suffix}`;
@@ -2220,7 +2258,7 @@ Return ONLY an ultra-precise, descriptive English prompt (under 60 words) descri
         : '';
       
       const flyerNegativeRule = isFlyerRender
-        ? `\n\nSTRICT COMPOSITION & TYPOGRAPHY RULES (MANDATORY): High-converting commercial advertising poster layout. Top header features bold, crisp brand lettering for "${brandName || 'Brand'}". Centerpiece showcases ultra-realistic commercial photography matching the business service and offer. STRICT TEXT ENFORCEMENT: Render ONLY the specific words explicitly enclosed in double quotes (""). DO NOT generate any other text, paragraphs, fine print, small subtitles, Latin filler, or distorted glyphs anywhere on the image. Background, bottom area, and margins must remain completely clean and free of extraneous words. No random watermarks, no barcodes, no QR codes.`
+        ? `\n\nSTRICT COMPOSITION & TYPOGRAPHY RULES (MANDATORY): High-converting commercial advertising poster layout. Top header features bold, crisp brand lettering for "${brandName || 'Brand'}". Centerpiece showcases ultra-realistic commercial photography matching the business service and offer. STRICT TEXT ENFORCEMENT: Render ONLY the specific words explicitly enclosed in double quotes (""). DO NOT generate any other text, paragraphs, fine print, small subtitles, Latin filler, or distorted glyphs anywhere on the image. Background, bottom area, and margins must remain completely clean and free of extraneous words. No random watermarks, no barcodes, no QR codes.${resolvedDesignPlan.negativeConstraintsEn ? ` Strictly forbidden: ${resolvedDesignPlan.negativeConstraintsEn}.` : ''}`
         : '';
 
       const MAX_ATTEMPTS = 2; // 1 intento + máximo 1 reintento (tope duro)
@@ -2297,7 +2335,7 @@ Return ONLY an ultra-precise, descriptive English prompt (under 60 words) descri
             userEmail: (userEmail || 'usuario@futura.com').toString(),
             prompt: enhancedPrompt
           });
-          return res.status(200).json({ imageUrl: finalImageUrl, qualityScore: textOk ? 99 : 80, engine: 'ideogram-v4', textValidated: textOk });
+          return res.status(200).json({ imageUrl: finalImageUrl, qualityScore: textOk ? 99 : 80, engine: 'ideogram-v4', textValidated: textOk, appliedCommands: resolvedDesignPlan.allCommands });
         }
         // texto incorrecto y queda 1 reintento → siguiente vuelta
       }
@@ -2379,7 +2417,7 @@ Return ONLY an ultra-precise, descriptive English prompt (under 60 words) descri
             userEmail: (userEmail || 'usuario@futura.com').toString(),
             prompt: enhancedPrompt
           });
-          return res.status(200).json({ imageUrl: fullImgUrl, qualityScore: 98 });
+          return res.status(200).json({ imageUrl: fullImgUrl, qualityScore: 98, appliedCommands: resolvedDesignPlan.allCommands });
         }
       } else {
         const errTxt = await togResponse.text().catch(() => "");

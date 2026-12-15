@@ -217,21 +217,28 @@ export default function AboutUsHub({ onOpenUnifiedHub }: AboutUsHubProps) {
         </div>
 
         {/* 5 Pilares del Sistema SPE */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
           {MASTERCLASS_SPE_MODULES.map((mod) => (
-            <div key={mod.step} className="rounded-2xl bg-black/50 border border-white/10 overflow-hidden flex flex-col">
-              <div className="aspect-video bg-black overflow-hidden border-b border-white/10">
+            <div
+              key={mod.step}
+              className="group rounded-2xl bg-[#070912] border border-white/10 hover:border-pink-400/45 overflow-hidden flex flex-col shadow-xl transition-all duration-300"
+            >
+              <div className="relative aspect-video bg-[#070912] overflow-hidden border-b border-white/10">
                 <img
                   src={mod.slideUrl}
                   alt={mod.title}
                   loading="lazy"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#070912]/80 via-transparent to-black/25 pointer-events-none" />
+                <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-black/75 border border-pink-400/40 text-pink-300 text-[9px] font-mono font-bold uppercase tracking-wider backdrop-blur-sm">
+                  {mod.tag}
+                </span>
               </div>
-              <div className="p-3.5 space-y-1 flex-1">
-                <div className="text-[10px] font-mono font-bold text-pink-300 uppercase">Pilar 0{mod.step}</div>
-                <div className="text-xs font-bold text-white leading-snug">{mod.title}</div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">{mod.desc}</p>
+              <div className="p-4 space-y-1.5 flex-1">
+                <div className="text-[10px] font-mono font-bold text-pink-400 uppercase tracking-wider">Pilar 0{mod.step}</div>
+                <div className="text-xs sm:text-sm font-bold text-white leading-snug">{mod.title.replace(/^Pilar\s+\d+\s+·\s+/, '')}</div>
+                <p className="text-[11px] text-slate-300 leading-relaxed">{mod.desc}</p>
               </div>
             </div>
           ))}

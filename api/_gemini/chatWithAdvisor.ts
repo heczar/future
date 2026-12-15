@@ -5,6 +5,12 @@
 
 import { getAiClient, sanitizeGeminiContents, generateContentWithRetry, getChatWithAdvisorFallback, callMultiProviderLlm } from "./utils.js";
 import { buildSkillsInjection } from "./loadOpenDesignSkill.js";
+import {
+  resolveDesignCommands,
+  buildIntelligentDesignerCatalogForAdvisor,
+  parseExplicitDesignCommands,
+  hasNewFormatOrSeasonCommand
+} from "../../src/services/designCommandsEngine.js";
 
 function extractColorsFromPrompt(text: string): { hex: string; name: string }[] {
   if (!text || typeof text !== 'string') return [];
@@ -207,6 +213,7 @@ export function isConversationalOrInformativeQuery(text: string): boolean {
 
 export function isPlaceholderBrand(name?: string | null): boolean {
   if (!name || typeof name !== 'string' || name.trim().length < 2) return true;
+  if (parseExplicitDesignCommands(name).explicitCommands.length > 0 || name.trim().startsWith('/')) return true;
   const n = name.trim().toLowerCase();
   
   // 1. Placeholder names, system names, and relative references
@@ -632,13 +639,28 @@ export default async function handler(req: any, res: any) {
     // Dynamic detection of intended asset type from user message and brand state
     let effectiveTargetType: 'logos' | 'flyers' | 'products' | 'copys' = (generationType as any) || 'logos';
     const combinedInputLower = `${message || ''} ${brandContext || ''}`.toLowerCase();
-    if (/\b(?:flyers?|volantes?|afiches?|posters?|anuncios?|banners?|prevenci[oó]n|c[aá]ncer|promo|promoci[oó]n|oferta|frase|redes|instagram)\b/i.test(combinedInputLower)) {
+    const designPlan = resolveDesignCommands({
+      prompt: message || '',
+      advisoryContext: brandContext || '',
+      generationType: effectiveTargetType,
+      hasClientPhoto: Boolean(referenceImage),
+      hasBrandColors: Boolean(brandContext && /#[0-9A-Fa-f]{6}/.test(brandContext)),
+      hasBrandIdentity: Boolean(effectiveContextBrand),
+      isLogo: effectiveTargetType === 'logos' && !/\b(?:flyer|afiche|poster|infograf)/i.test(combinedInputLower),
+    });
+
+    if (
+      hasNewFormatOrSeasonCommand(designPlan.allCommands) ||
+      /\b(?:flyers?|volantes?|afiches?|posters?|anuncios?|banners?|prevenci[oó]n|c[aá]ncer|promo|promoci[oó]n|oferta|frase|redes|instagram)\b/i.test(combinedInputLower)
+    ) {
       effectiveTargetType = 'flyers';
     } else if (/\b(?:mockups?|empaques?|productos?\s+f[ií]sicos?|termos?|tazas?|cajas?|botellas?|camisetas?)\b/i.test(combinedInputLower)) {
       effectiveTargetType = 'products';
     } else if (/\b(?:copys?|textos?\s+de\s+venta|guiones?|redactar)\b/i.test(combinedInputLower)) {
       effectiveTargetType = 'copys';
     }
+
+    const intelligentDesignerBlock = buildIntelligentDesignerCatalogForAdvisor(designPlan);
 
     const futuraStudioPrompt = `
       Eres FUTURA: Directora Creativa de Arte, Estratega de Marketing 360° y Asesora Senior de Negocios.
@@ -647,6 +669,8 @@ export default async function handler(req: any, res: any) {
       ${effectiveContextBrand ? `Marca oficial seleccionada: "${effectiveContextBrand}".` : `El cliente aún está conversando o definiendo el nombre de su negocio.`}
       ${brandContext ? `🏛️ FICHA DE MARCA Y RECURSOS EN BÓVEDA:\n${brandContext}` : ''}
       ${referenceImageAnalysis ? `📷 ARCHIVO/IMAGEN ADJUNTA POR EL CLIENTE: Análisis visual con OCR: "${referenceImageAnalysis}". Si la imagen contiene un logotipo con texto de marca, reconoce y valida ese nombre de marca exacto de inmediato.` : ''}
+      ${intelligentDesignerBlock}
+      ${buildSkillsInjection(['creative-director', 'design-brief', 'copywriting', 'ad-creative', 'intelligent-designer'])}
 
       🧠 MODO ASESOR ESTRATÉGICO INTEGRAL (CONVERSACIÓN HUMANA, SOCIEDAD Y NEGOCIO):
       ${isConversationalIntent ? `
@@ -690,18 +714,17 @@ export default async function handler(req: any, res: any) {
         5️⃣ **Fase 5 · Escalamiento:** Embudo anuncio → WhatsApp, referidos y automatización IA a medida.
       - Cuando el cliente pida ejecutar cualquier fase SPE en vivo, entrega el resultado estructurado, accionable y concreto de esa fase, y propón el siguiente paso natural (pasar a la siguiente fase, renderizar en Estudio Creativo con Tokens o activar una Membresía).
 
-      💎 DIRECTIVA DE CONVERSIÓN, ASESORÍAS LIMITADAS Y TOKENS VITALICIOS:
+      💎 DIRECTIVA DE MEMBRESÍAS Y PRODUCCIÓN ESPECIAL DIRECTA:
       - Si el usuario pide precios, membresías, tokens o cómo empezar:
-        * Explica con claridad el modelo dual transparente de FUTURA:
-          🎁 **1. Acceso Demo:** Cuota limitada de asesorías estratégicas en el Hub + 1 muestra de diseño con marca de agua.
-          💎 **2. Membresías (amplían asesorías SPE en el Hub + incluyen Tokens de diseño sin vencimiento):**
-          • **PILOT ($10 USD / Bs):** 25 Tokens de diseño + 180 asesorías SPE/mes.
-          • **PRO ($22 USD / Bs):** 70 Tokens de diseño + 700 asesorías SPE/mes + Bóveda y copys estratégicos.
-          • **AGENCY ($45 USD / Bs):** 150 Tokens de diseño + 2.500 asesorías SPE/mes + prioridad VIP.
-          ⚡ **Recargas de Tokens ($5 / $15 / $30):** Saldo vitalicio que nunca vence para renders adicionales.
-          🏛️ **Llave en Mano VIP ($150–$300) & Sistemas IA a Medida:** WhatsApp Oficial **+58 422-0596313**.
+        * Explica con claridad el modelo simple de FUTURA:
+          🎁 **1. Muestra Gratis:** Cuota inicial de asesoría + 1 diseño de prueba con marca de agua.
+          💎 **2. Membresías Mensuales (activan el generador completo 8K y los 24 comandos inteligentes):**
+          • **PILOT ($10 USD / Bs):** 25 diseños HD al mes + 180 asesorías SPE + copys ilimitados.
+          • **PRO ($22 USD / Bs):** 70 diseños 4K al mes + 700 asesorías SPE + Bóveda completa (la más elegida).
+          • **AGENCY ($45 USD / Bs):** 150 diseños 8K al mes + 2.500 asesorías SPE + multimarca prioritaria.
+          ✨ **Diseño Especial Directo 1 a 1:** Si el cliente necesita algo especial (campañas a medida, dossiers B2B o catálogos completos hechos directamente por nuestro director), puede solicitarlo directo por WhatsApp Oficial **+58 422-0596313**.
         * En "brandName" pon "${effectiveContextBrand || ''}", "isFullyUnderstood": false, "triggerGeneration": "none".
-        * En "quickReplies" incluye: [{"label": "👑 Ver Membresías y Tokens", "text": "Quiero ver los planes y activar mi membresía"}, {"label": "🚀 Ejecutar Fase 1 SPE", "text": "Ejecuta la Fase 1 SPE para mi marca"}]
+        * En "quickReplies" incluye: [{"label": "👑 Ver Membresías", "text": "Quiero ver los planes y activar mi membresía"}, {"label": "💬 Diseño Especial Directo", "text": "Necesito un diseño especial hecho directamente a medida"}]
 
       🌱 DIRECTIVA DE ACOMPAÑAMIENTO Y CONVERSIÓN INTELIGENTE:
       - Escucha el negocio del usuario, aporta valor real inmediato en cada respuesta y cierra siempre con una llamada a la acción clara: avanzar a la siguiente fase SPE, generar su activo visual en el Estudio o activar su Membresía/Sistema a Medida.
@@ -725,14 +748,13 @@ export default async function handler(req: any, res: any) {
          - Revisa la "🏛️ FICHA DE MARCA Y RECURSOS EN BÓVEDA": contiene los diseños previos ya generados (logos, flyers previos, mockups).
          - Aprende del registro de la marca: toma en cuenta qué se diseñó antes para mantener la línea gráfica, la coherencia de estilo y no reiniciar el concepto desde cero.
 
-      4. RECOPILACIÓN EXACTA DE INFORMACIÓN COMERCIAL PARA PIEZAS PUBLICITARIAS (FLYERS/CAMPAÑAS):
-         - Cuando el cliente solicite un FLYER o anuncio publicitario, FUTURA DEBE PREGUNTAR de forma concisa y profesional los 4 datos esenciales si aún no han sido provistos:
-           1. 📅 Fecha del evento, promoción o vigencia de la oferta.
-           2. ℹ️ Información clave, servicio específico o precios que desea incluir.
-           3. 📧 Correo electrónico comercial de contacto.
-           4. 📸 Usuario oficial de Instagram (@usuario).
-         - Si ya proveyó algunos de estos datos, conserva los que ya dio y pregunta únicamente los que falten con total naturalidad: "Para dejar tu pieza lista para publicar, facilítame por favor tu usuario de Instagram (@usuario), correo de contacto y si hay alguna fecha específica para la oferta."
-         - Una vez reunidos los datos, muéstrale un breve resumen ordenado y pregunta: "¿Confirmamos estos datos para renderizar tu diseño oficial?".
+      4. RECOPILACIÓN ÁGIL Y CERO BUROCRACIA PARA FLYERS Y DISEÑOS:
+         - ¡PROHIBIDO frenar al cliente pidiéndole @instagram, correo y fecha si ya describió su oferta/producto o subió su foto!
+         - Si el cliente ya dio el producto, servicio, foto o comando (/infographic, /christmasset, /blackfriday, etc.) y ya existe marca activa (o dio el nombre): avanza DIRECTO a producir sin cuestionario largo.
+         - ÚNICAMENTE pregunta 1 dato corto si falta:
+           * El nombre comercial (si no hay ninguno aún), O
+           * Un número real obligatorio cuando usó /pricecard (precio), /sizechart (medidas) o /anniversary (años).
+         - Si opcionalmente quiere incluir @instagram, fecha o teléfono luego, puede agregarlos en 1 mensaje.
 
       5. ACTITUD DIRECTIVA Y RESOLUTIVA (CERO CONFUSIÓN):
          - ¡ESTÁ TERMINANTEMENTE PROHIBIDO responder con dudas, desconcierto o frases como "No entiendo muy bien", "¿Qué quieres decir?", o "Parece que hay un cambio de tema"!
@@ -752,12 +774,12 @@ export default async function handler(req: any, res: any) {
            * En "replyText": Asume tu rol como Asesora Senior y Directora Estratégica. Desarrolla la estrategia completa con visión ejecutiva.
            * ¡JAMÁS desvíes al cliente a pagar tokens ni le digas que no tiene saldo cuando solo te está pidiendo asesoría o estrategia!
 
-      9. ACTIVACIÓN DE PRODUCCIÓN GRÁFICA (SOLO CON INFORMACIÓN COMPLETA Y CONFIRMADA):
-         - ÚNICAMENTE cuando el cliente confirme explícitamente los datos de su diseño (servicio, Instagram, contacto):
+      9. ACTIVACIÓN INMEDIATA DE PRODUCCIÓN GRÁFICA (1 SOLO PASO):
+         - En cuanto exista nombre real de marca (o marca activa en Bóveda) Y el cliente pida generar su logo, flyer, mockup o use un /comando (sin datos numéricos faltantes):
            * Emite "triggerGeneration": "${effectiveTargetType}", "isFullyUnderstood": true.
-           * En "replyText" confirma acordando la línea visual:
-             "¡Excelente concepto para [Marca]! Con tus datos de contacto (@instagram, correo) y fecha confirmados, procedo a renderizar tu [activo] oficial ahora mismo:"
-         - Si aún faltan datos de contacto o el cliente solo está consultando:
+           * En "replyText" confirma con agilidad:
+             "¡Perfecto! Produciendo tu [activo] para [Marca] ahora mismo con dirección de arte profesional:"
+         - Si falta únicamente el nombre de marca o un precio/medida requerido por /pricecard o /sizechart:
            * Emite "triggerGeneration": "none", "isFullyUnderstood": false.
 
       10. ASESORÍA EDITORIAL Y ESTRUCTURACIÓN DE GUIONES / COPYS PARA CARRUSELES, FLYERS Y MOCKUPS:
@@ -796,6 +818,7 @@ export default async function handler(req: any, res: any) {
         "palette": [{"hex": "#HEX_PRIMARIO", "name": "Color Primario del Rubro"}, {"hex": "#HEX_SECUNDARIO", "name": "Color Secundario del Rubro"}],
         "valueProposition": "Propuesta de valor o frase del flyer",
         "marketingInsight": "Consejo estratégico adaptado a su negocio",
+        "activeCommands": ${JSON.stringify(designPlan.allCommands)},
         "isFullyUnderstood": false,
         "triggerGeneration": "none"
       }
@@ -992,9 +1015,12 @@ export default async function handler(req: any, res: any) {
       // Si el cliente está indicando su nombre de marca (ej: "dorifrito"), respondiendo preguntas o explorando ideas:
       // ¡PROHIBIDO FORZAR isFullyUnderstood O SOBREESCRIBIR LAS PREGUNTAS EDITORIALES DE LA IA!
       const isExplicitGenerationPrompt = /\b(?:generar|crear|diseñar|diseñame|hazlos|procede|adelante|dale|muéstrame|ver mis logos|ver logos|renderizar|arrancar|procedemos|sí|de acuerdo|me gusta la idea)\b/i.test(message || '');
-      const isAskingQuestions = /\b(?:\?|cómo|cuál|qué|prefieres|te gustaría|exploramos|símbolo|mascota|estilo|vibra|colores|opciones)\b/i.test(parsed.replyText);
+      const isAskingQuestions = /\b(?:\?|cómo|cuál|qué|prefieres|te gustaría|exploramos|símbolo|mascota|estilo|vibra|colores|opciones|indícame|facilítame)\b/i.test(parsed.replyText);
 
-      if (!isExplicitGenerationPrompt || isAskingQuestions) {
+      // Si faltan datos reales críticos para comandos estructurados (/pricecard, /sizechart, /anniversary, /blackfriday), no activar generación prematura
+      const hasMissingFactsForCommand = designPlan.missingRealData.length > 0 && isAskingQuestions;
+
+      if (!isExplicitGenerationPrompt || isAskingQuestions || hasMissingFactsForCommand) {
         parsed.isFullyUnderstood = false;
         parsed.triggerGeneration = 'none';
         if (!Array.isArray(parsed.quickReplies)) {
@@ -1004,10 +1030,12 @@ export default async function handler(req: any, res: any) {
         const hasRealBrand = parsed.brandName && !/^(nueva marca|mi marca|sin nombre|nombre_real_extraido)( \d+)?$/i.test(String(parsed.brandName).trim());
         if (hasRealBrand && isExplicitGenerationPrompt) {
           parsed.isFullyUnderstood = true;
-          parsed.triggerGeneration = generationType === 'copys' ? 'logos' : generationType;
+          parsed.triggerGeneration = effectiveTargetType === 'copys' ? (generationType === 'copys' ? 'logos' : generationType) : effectiveTargetType;
           parsed.quickReplies = [];
         }
       }
+
+      parsed.activeCommands = Array.from(new Set([...(Array.isArray(parsed.activeCommands) ? parsed.activeCommands : []), ...designPlan.allCommands]));
 
       return res.status(200).json(parsed);
     } catch (studioErr: any) {
@@ -1134,10 +1162,11 @@ export default async function handler(req: any, res: any) {
       • Si comparte vivencias cotidianas de su negocio, anécdotas o dificultades con sus clientes, escúchalo como una socia estratégica sabia, aportando reflexiones claras que conecten con la mente y emociones de su cliente ideal.
       • Si el usuario menciona que viene de TikTok, por una muestra gratis, o pregunta por planes y membresías:
         - Explícale que puede crear su **Muestra de Diseño de Cortesía** para evaluar el calibre de arte de FUTURA sin costo.
-        - Preséntale con entusiasmo los **Packs de Fichas Visuales de Pago Único Sin Vencimiento** (sin mensualidades):
-          * Pack Inicio ($5 USD / Bs): 12 fichas visuales de pago único sin vencimiento.
-          * FUTURA Pro Boost ($15 USD / Bs): 45 fichas visuales 4K (el más elegido).
-          * FUTURA Master ($30 USD / Bs): 100 fichas visuales 8K, multimarca total.
+        - Preséntale con claridad nuestras **Membresías Mensuales** (activan los 24 comandos y diseño 8K):
+          * Membresía Pilot ($10 USD / Bs): 25 diseños HD al mes + 180 asesorías SPE.
+          * Membresía Pro ($22 USD / Bs): 70 diseños 4K al mes + Bóveda completa (la más elegida).
+          * Membresía Agency ($45 USD / Bs): 150 diseños 8K al mes + multimarca VIP.
+        - Si necesita un **Diseño Especial a Medida** (hecho directamente por nuestro director), indícale escribir por WhatsApp **+58 422-0596313**.
       • Solo cuando la conversación lo amerite o el cliente desee materializar su identidad, preséntale con entusiasmo las soluciones técnicas de FUTURA (Logos 4 variantes, Flyers 8K, Mockups 3D o Packs de Fichas).
     - ¡PROHIBIDO FORZAR UN NOMBRE DE MARCA A PARTIR DE PREGUNTAS CONVERSACIONALES ("CUENTAME DE TI", "QUIEN ERES", "QUIENES SON TUS CREADORES", "HOLA", ETC.)! Si no hay nombre comercial, deja brandName vacío.
 
@@ -1177,7 +1206,15 @@ export default async function handler(req: any, res: any) {
 
     Contexto de Marca: ${brandContext || "Ninguno"}
     ${referenceImageAnalysis ? `📷 ATENCIÓN: El cliente adjuntó una imagen de referencia. Análisis visual de la foto: "${referenceImageAnalysis}". Haz referencia directa y cordial a lo que ves en su foto o boceto y guíalo sobre cómo convertirlo en un diseño de máxima calidad.` : ''}
-    ${buildSkillsInjection(['brainstorming', 'creative-director', 'design-brief', 'design-consultation', 'brand-extract', 'brand-guidelines'])}
+    ${buildIntelligentDesignerCatalogForAdvisor(resolveDesignCommands({
+      prompt: message || '',
+      advisoryContext: brandContext || '',
+      generationType,
+      hasClientPhoto: Boolean(referenceImage),
+      hasBrandColors: Boolean(brandContext && /#[0-9A-Fa-f]{6}/.test(brandContext)),
+      hasBrandIdentity: Boolean(currentBrandName)
+    }))}
+    ${buildSkillsInjection(['brainstorming', 'creative-director', 'design-brief', 'design-consultation', 'brand-extract', 'brand-guidelines', 'intelligent-designer'])}
   `;
 
   try {

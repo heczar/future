@@ -368,33 +368,38 @@ export const DOWNLOADABLE_INFO_DOCS: DownloadableInfoDocument[] = [
 export const MASTERCLASS_SPE_MODULES = [
   {
     step: 1,
+    tag: '01 · IDENTIDAD',
     title: 'Pilar 1 · Identidad & Posicionamiento',
     desc: 'Diagnóstico del cliente con poder de compra y diseño de propuesta de valor diferencial.',
-    slideUrl: '/downloads/diapositivas/SLIDE_04_PILAR_1_IDENTIDAD.png',
+    slideUrl: '/images/spe/pilar_01_identidad.jpg',
   },
   {
     step: 2,
+    tag: '02 · NEURO-COPYS',
     title: 'Pilar 2 · Neuro-Copys & Regla 6×6',
     desc: 'Estructuras de respuesta directa que convierten visitas en conversaciones calificadas.',
-    slideUrl: '/downloads/diapositivas/SLIDE_05_PILAR_2_COPYS.png',
+    slideUrl: '/images/spe/pilar_02_copys.jpg',
   },
   {
     step: 3,
+    tag: '03 · TRÁFICO 8K',
     title: 'Pilar 3 · Tráfico & Algoritmos Reales',
     desc: 'Anuncios 8K creados con IA y lectura real de señales en Instagram, TikTok y Meta Ads.',
-    slideUrl: '/downloads/diapositivas/SLIDE_06_PILAR_3_TRAFICO.png',
+    slideUrl: '/images/spe/pilar_03_trafico.jpg',
   },
   {
     step: 4,
+    tag: '04 · ALIANZAS B2B',
     title: 'Pilar 4 · Alianzas Estratégicas',
     desc: 'Sinergias comerciales B2B para multiplicar alcance sin multiplicar presupuesto publicitario.',
-    slideUrl: '/downloads/diapositivas/SLIDE_07_PILAR_4_ALIANZAS.png',
+    slideUrl: '/images/spe/pilar_04_alianzas.jpg',
   },
   {
     step: 5,
+    tag: '05 · CIERRE IA',
     title: 'Pilar 5 · Cierre por WhatsApp & IA',
     desc: 'Guiones de conversión, automatización de seguimiento y escalamiento comercial continuo.',
-    slideUrl: '/downloads/diapositivas/SLIDE_08_PILAR_5_CIERRE.png',
+    slideUrl: '/images/spe/pilar_05_cierre.jpg',
   },
 ] as const;
 

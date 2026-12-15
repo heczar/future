@@ -5,6 +5,7 @@
 
 import { callMultiProviderLlm, getGenerateSocialCopyFallback } from "./utils.js";
 import { buildSkillsInjection } from "./loadOpenDesignSkill.js";
+import { resolveDesignCommands, buildIntelligentDesignerCatalogForAdvisor } from "../../src/services/designCommandsEngine.js";
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -23,7 +24,13 @@ export default async function handler(req: any, res: any) {
 
   console.log(`[FUTURA SERVER] generateSocialCopy invocado para plataforma "${params.platform || ""}", tema: "${(params.clientDetails || "").slice(0, 40)}..."`);
 
-    const systemPrompt = `
+  const copyCmdPlan = resolveDesignCommands({
+    prompt: params.clientDetails || '',
+    advisoryContext: params.extraContext || '',
+    generationType: 'copys',
+  });
+
+  const systemPrompt = `
     Eres el REDACTOR CREATIVO DE ÉLITE Y DIRECTOR DE COPYWRITING de FUTURA (de Future Marketing Consult).
     Tu misión es redactar un COPY PERSUASIVO DE ALTA CONVERSIÓN LISTO PARA COPIAR Y PEGAR DIRECTAMENTE EN REDES SOCIALES (${(params.platform || "Instagram").toUpperCase()}).
     
@@ -48,7 +55,8 @@ export default async function handler(req: any, res: any) {
     .
     [5 a 6 hashtags estratégicos de nicho y de la marca]
 
-    ${buildSkillsInjection(['copywriting', 'ad-creative', 'video-social-short'])}
+    ${buildIntelligentDesignerCatalogForAdvisor(copyCmdPlan)}
+    ${buildSkillsInjection(['copywriting', 'ad-creative', 'video-social-short', 'intelligent-designer'])}
   `;
 
   const userPrompt = `

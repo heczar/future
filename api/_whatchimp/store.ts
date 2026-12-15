@@ -7,6 +7,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { getSharedFirestoreDb, stripUndefinedDeep } from '../_utils/firestoreAdmin.js';
 
 export type PlanType = 'PROSPECTO' | 'FUTURA LITE' | 'PILOT' | 'PRO' | 'AGENCY';
 
@@ -92,6 +93,8 @@ const DATA_DIR = IS_VERCEL ? '/tmp' : path.join(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'whatsapp_ecosystem.json');
 const INITIAL_REPO_PATH = path.join(process.cwd(), 'data', 'whatsapp_ecosystem.json');
 const CLOUD_SYNC_URL = 'https://api.restful-api.dev/objects/ff808181a09d98f701a0d4baa37809db';
+const WA_FIRESTORE_COLLECTION = 'whatsapp_ecosystem';
+const WA_FIRESTORE_DOC_ID = 'state_v1';
 
 class WhatsAppStore {
   private data: WhatsAppDatabase;
@@ -139,10 +142,47 @@ class WhatsAppStore {
     };
   }
 
+  private applyRemoteData(remoteData: WhatsAppDatabase | null | undefined): boolean {
+    if (!remoteData || typeof remoteData !== 'object' || !remoteData.users) return false;
+    let hasChanges = false;
+    for (const [phone, remoteUser] of Object.entries(remoteData.users)) {
+      const localUser = this.data.users[phone];
+      if (!localUser || !localUser.updatedAt || (remoteUser.updatedAt && new Date(remoteUser.updatedAt) >= new Date(localUser.updatedAt))) {
+        this.data.users[phone] = remoteUser;
+        hasChanges = true;
+      }
+    }
+    if (Array.isArray(remoteData.paymentOrders) && remoteData.paymentOrders.length > 0) {
+      this.data.paymentOrders = remoteData.paymentOrders;
+      hasChanges = true;
+    }
+    if (Array.isArray(remoteData.tickets) && remoteData.tickets.length > 0) {
+      this.data.tickets = remoteData.tickets;
+      hasChanges = true;
+    }
+    if (hasChanges) {
+      this.saveLocal();
+    }
+    return true;
+  }
+
   public async syncFromCloud(): Promise<boolean> {
     if (this.isSyncing) return false;
     this.isSyncing = true;
     try {
+      const db = await getSharedFirestoreDb();
+      if (db) {
+        try {
+          const snap = await db.collection(WA_FIRESTORE_COLLECTION).doc(WA_FIRESTORE_DOC_ID).get();
+          if (snap.exists) {
+            const applied = this.applyRemoteData(snap.data() as WhatsAppDatabase);
+            if (applied) return true;
+          }
+        } catch (fsErr) {
+          console.warn('[WHATSAPP STORE] Firestore syncFromCloud error, trying HTTP backup:', fsErr);
+        }
+      }
+
       const res = await fetch(CLOUD_SYNC_URL, {
         headers: { 'Accept': 'application/json' },
         signal: AbortSignal.timeout(3000)
@@ -150,25 +190,12 @@ class WhatsAppStore {
       if (res.ok) {
         const payload = (await res.json()) as any;
         const remoteData = payload?.data as WhatsAppDatabase;
-        if (remoteData && typeof remoteData === 'object' && remoteData.users) {
-          let hasChanges = false;
-          for (const [phone, remoteUser] of Object.entries(remoteData.users)) {
-            const localUser = this.data.users[phone];
-            if (!localUser || !localUser.updatedAt || (remoteUser.updatedAt && new Date(remoteUser.updatedAt) >= new Date(localUser.updatedAt))) {
-              this.data.users[phone] = remoteUser;
-              hasChanges = true;
-            }
-          }
-          if (Array.isArray(remoteData.paymentOrders) && remoteData.paymentOrders.length > 0) {
-            this.data.paymentOrders = remoteData.paymentOrders;
-            hasChanges = true;
-          }
-          if (Array.isArray(remoteData.tickets) && remoteData.tickets.length > 0) {
-            this.data.tickets = remoteData.tickets;
-            hasChanges = true;
-          }
-          if (hasChanges) {
-            this.saveLocal();
+        if (this.applyRemoteData(remoteData)) {
+          if (db) {
+            db.collection(WA_FIRESTORE_COLLECTION)
+              .doc(WA_FIRESTORE_DOC_ID)
+              .set(stripUndefinedDeep(this.data), { merge: true })
+              .catch(() => {});
           }
           return true;
         }
@@ -182,6 +209,20 @@ class WhatsAppStore {
   }
 
   public syncToCloud() {
+    getSharedFirestoreDb()
+      .then((db) => {
+        if (db) {
+          return db
+            .collection(WA_FIRESTORE_COLLECTION)
+            .doc(WA_FIRESTORE_DOC_ID)
+            .set(stripUndefinedDeep(this.data), { merge: true });
+        }
+        return undefined;
+      })
+      .catch((err) => {
+        console.warn('[WHATSAPP STORE] Firestore syncToCloud error:', err);
+      });
+
     try {
       fetch(CLOUD_SYNC_URL, {
         method: 'PUT',

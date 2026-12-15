@@ -40,11 +40,13 @@ export default async function whatsappMonitorHandler(req: Request, res: Response
 
   // 1. API JSON Endpoint puro
   if (req.path.endsWith('/data') || req.query.format === 'json') {
+    await whatsAppStore.syncFromCloud().catch(() => {});
     return res.json(whatsAppStore.getAllData());
   }
 
   // 2. Procesar Acciones Administrativas (POST)
   if (method === 'POST') {
+    await whatsAppStore.syncFromCloud().catch(() => {});
     const { action, phone, email, name, plan, credits, orderId, ticketId, amount, notifyWhatsApp } = req.body || {};
 
     // A) Habilitación Directa Unificada (WhatsApp + Web)
