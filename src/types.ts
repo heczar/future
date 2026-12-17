@@ -91,6 +91,9 @@ export interface UserProfile {
   membershipMonths?: number;
   membershipExpiresAt?: string | null;
   activePlan?: string;
+  trialUsed?: boolean;
+  trialChannel?: 'WEB' | 'WHATSAPP';
+  trialUsedAt?: string;
   apiConsumption?: {
     dailyConsultsUsed: number;
     dailyConsultsLimit: number;

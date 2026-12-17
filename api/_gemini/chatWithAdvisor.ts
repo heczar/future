@@ -379,7 +379,9 @@ export default async function handler(req: any, res: any) {
     // Cuota de consultas — enviados por el frontend desde Firestore
     dailyConsultsUsed = 0,
     monthlyConsultsUsed = 0,
-    activePlan = 'free'
+    activePlan = 'free',
+    isGuest = false,
+    hasFreeTrial = false
   } = req.body || {};
 
   const isMasterUser = Boolean(isMasterProp);
@@ -717,7 +719,7 @@ export default async function handler(req: any, res: any) {
       💎 DIRECTIVA DE MEMBRESÍAS Y PRODUCCIÓN ESPECIAL DIRECTA:
       - Si el usuario pide precios, membresías, tokens o cómo empezar:
         * Explica con claridad el modelo simple de FUTURA:
-          🎁 **1. Muestra Gratis:** Cuota inicial de asesoría + 1 diseño de prueba con marca de agua.
+          🎁 **1. Prueba Gratuita por Correo:** Todo usuario que registra su correo recibe 1 diseño de prueba gratis en pantalla (con marca de agua discreta \`futuraia\` en la esquina inferior derecha).
           💎 **2. Membresías Mensuales (activan el generador completo 8K y los 24 comandos inteligentes):**
           • **PILOT ($10 USD / Bs):** 25 diseños HD al mes + 180 asesorías SPE + copys ilimitados.
           • **PRO ($22 USD / Bs):** 70 diseños 4K al mes + 700 asesorías SPE + Bóveda completa (la más elegida).
@@ -801,10 +803,18 @@ export default async function handler(req: any, res: any) {
       ⚡ REGLA DE ORO DE PROTECCIÓN Y MEMORIA DE MARCA:
       - Si el cliente ya tiene una marca activa o logo en Bóveda, ¡PROHIBIDO mandarlo a diseñar un logo si pidió un flyer! Usa su marca activa de inmediato.
 
-      💳 ESTADO DE CUENTA Y ADMINISTRACIÓN DE TOKENS $GUP:
-      - Cada generación gráfica exitosa descuenta exactamente 1 Token $GUP. La asesoría estratégica en el chat es ilimitada y gratuita.
-      - Cuenta: ${isMasterUser ? 'ADMINISTRADOR PRINCIPAL (MASTER)' : `Plan ${planName}`}
-      - Saldo $GUP disponible: ${isMasterUser ? 'ILIMITADOS (∞)' : (currentCredits !== null ? `${currentCredits} $GUP` : 'Saldo Activo')}
+      💳 ESTADO DE CUENTA, PRUEBA GRATUITA Y TOKENS $GUP:
+      - La asesoría estratégica y redacción de copys en el chat son ilimitadas y gratuitas.
+      - Política de Prueba Gratuita en Web: TODO usuario que registre su correo recibe **1 diseño de prueba gratuito** aquí mismo en pantalla (con marca de agua discreta \`futuraia\` en la esquina inferior derecha).
+      - Estado actual del usuario: ${
+        isMasterUser
+          ? 'ADMINISTRADOR PRINCIPAL (ILIMITADO ∞)'
+          : isGuest
+            ? 'VISITANTE INVITADO (aún no ha registrado correo). Si pide su diseño o pregunta dónde está el logo/imagen, invítalo amablemente a registrar su correo gratis aquí mismo en la web para desbloquear de inmediato su 1ra muestra gratuita en pantalla — NUNCA lo despaches diciendo solo "marca 0 $GUP" ni lo mandes a WhatsApp para la muestra.'
+            : hasFreeTrial
+              ? `CUENTA REGISTRADA CON PRUEBA GRATUITA DISPONIBLE (1/1): tiene derecho inmediato a su 1er diseño de prueba con marca de agua discreta futuraia, aunque su saldo $GUP sea ${currentCredits ?? 0}.`
+              : `Cuenta ${planName} · Saldo $GUP: ${currentCredits !== null ? `${currentCredits} $GUP` : 'Activo'}`
+      }
 
       FORMATO OBLIGATORIO DE RESPUESTA:
       Devuelve ÚNICAMENTE un bloque JSON válido (sin markdown exterior):

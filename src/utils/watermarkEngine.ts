@@ -1,18 +1,15 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * Futura Creative Suite - Courtesy Badge Engine
+ * Futura Creative Suite - Discrete Corner Watermark Engine
  *
- * Replaces the old invasive diagonal watermark with a small, elegant
- * pill badge in the bottom-right corner. Non-invasive — the design
- * remains fully visible and the badge can be cropped by the user.
- *
- * Badge text: "✦ Diseño generado a través de FUTURA IA · Adquiere membresía"
+ * Small, semi-transparent Gemini-style corner watermark ("✦ futuraia")
+ * in the bottom-right corner. Non-invasive — leaves the artwork clean.
  */
 
 import { UserProfile } from '../types';
 
-export const DEMO_WATERMARK_TEXT = "Diseño generado a través de FUTURA IA · No posee licencia comercial · Adquiere membresía para beneficios";
+export const DEMO_WATERMARK_TEXT = "✦ futuraia";
 
 /**
  * Determines if the current user session is in Demo Mode.
@@ -51,98 +48,114 @@ export function stampDemoWatermarkOnCanvas(
   const W = canvasWidth;
   const H = canvasHeight;
 
-  // ── Pill sizing ──────────────────────────────────────────────────────────
-  // Font scales with image width but stays modest (11–16px rendered size)
-  const fontSize = Math.max(11, Math.min(16, Math.round(W * 0.013)));
-  const font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto, sans-serif`;
-  ctx.font = font;
+  const fontSize = Math.max(13, Math.min(26, Math.round(W * 0.022)));
+  const marginX = Math.max(14, Math.round(W * 0.022));
+  const marginY = Math.max(14, Math.round(H * 0.022));
 
-  // Short line that fits cleanly; separator · keeps it readable at small sizes
-  const line1 = "✦ FUTURA IA · MUESTRA DE CORTESÍA";
-  const line2 = "No posee licencia comercial · Adquiere membresía para beneficios";
+  ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto, sans-serif`;
+  const label = 'futuraia';
+  const textWidth = ctx.measureText(label).width;
+  const iconRadius = fontSize * 0.44;
+  const iconGap = Math.max(5, Math.round(fontSize * 0.3));
+  const totalWidth = iconRadius * 2 + iconGap + textWidth;
 
-  const metrics1 = ctx.measureText(line1);
-  const metrics2 = ctx.measureText(line2);
-  const maxTextWidth = Math.max(metrics1.width, metrics2.width);
+  const startX =
+    corner === 'bottom-left'
+      ? marginX
+      : Math.max(marginX, W - marginX - totalWidth);
+  const textBaselineY = H - marginY;
+  const cx = startX + iconRadius;
+  const cy = textBaselineY - fontSize * 0.34;
+  const rInner = iconRadius * 0.28;
 
-  const padX = Math.round(fontSize * 1.0);
-  const padY = Math.round(fontSize * 0.6);
-  const lineGap = Math.round(fontSize * 0.35);
-
-  const pillWidth  = Math.round(maxTextWidth + padX * 2);
-  const pillHeight = Math.round(fontSize * 2 + lineGap + padY * 2);
-  const radius     = Math.round(pillHeight / 2.4);
-
-  // Margin from edges — scales slightly with canvas size
-  const margin = Math.max(12, Math.round(W * 0.018));
-
-  const pillX = corner === 'bottom-left'
-    ? margin
-    : Math.max(margin, W - margin - pillWidth);
-  const pillY = Math.max(margin, H - margin - pillHeight);
-
-  // ── Shadow ───────────────────────────────────────────────────────────────
-  ctx.shadowColor    = 'rgba(0, 0, 0, 0.55)';
-  ctx.shadowBlur     = Math.round(fontSize * 1.2);
-  ctx.shadowOffsetX  = 0;
-  ctx.shadowOffsetY  = Math.round(fontSize * 0.3);
-
-  // ── Pill background — frosted dark glass ─────────────────────────────────
-  ctx.fillStyle   = 'rgba(8, 10, 20, 0.78)';
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.lineWidth   = Math.max(1, Math.round(fontSize * 0.07));
-
-  ctx.beginPath();
-  if (typeof (ctx as any).roundRect === 'function') {
-    (ctx as any).roundRect(pillX, pillY, pillWidth, pillHeight, radius);
-  } else {
-    // Fallback for older browsers
-    const r = radius;
-    ctx.moveTo(pillX + r, pillY);
-    ctx.lineTo(pillX + pillWidth - r, pillY);
-    ctx.quadraticCurveTo(pillX + pillWidth, pillY, pillX + pillWidth, pillY + r);
-    ctx.lineTo(pillX + pillWidth, pillY + pillHeight - r);
-    ctx.quadraticCurveTo(pillX + pillWidth, pillY + pillHeight, pillX + pillWidth - r, pillY + pillHeight);
-    ctx.lineTo(pillX + r, pillY + pillHeight);
-    ctx.quadraticCurveTo(pillX, pillY + pillHeight, pillX, pillY + pillHeight - r);
-    ctx.lineTo(pillX, pillY + r);
-    ctx.quadraticCurveTo(pillX, pillY, pillX + r, pillY);
-    ctx.closePath();
-  }
-  ctx.fill();
-  ctx.stroke();
-
-  // ── Reset shadow for text ────────────────────────────────────────────────
-  ctx.shadowColor   = 'transparent';
-  ctx.shadowBlur    = 0;
+  ctx.globalAlpha = 0.62;
+  ctx.shadowColor = 'rgba(5, 7, 14, 0.45)';
+  ctx.shadowBlur = Math.max(3, Math.round(fontSize * 0.25));
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 0;
+  ctx.shadowOffsetY = 1;
 
-  // ── Line 1: Brand name (brighter, slightly larger) ───────────────────────
-  const line1FontSize = Math.round(fontSize * 1.05);
-  ctx.font        = `700 ${line1FontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto, sans-serif`;
-  ctx.fillStyle   = '#E2E8F0'; // near-white
-  ctx.textAlign   = 'center';
+  // 4-point Gemini-style sparkle
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - iconRadius);
+  ctx.quadraticCurveTo(cx + rInner * 0.4, cy - rInner * 0.4, cx + iconRadius, cy);
+  ctx.quadraticCurveTo(cx + rInner * 0.4, cy + rInner * 0.4, cx, cy + iconRadius);
+  ctx.quadraticCurveTo(cx - rInner * 0.4, cy + rInner * 0.4, cx - iconRadius, cy);
+  ctx.quadraticCurveTo(cx - rInner * 0.4, cy - rInner * 0.4, cx, cy - iconRadius);
+  ctx.closePath();
+
+  ctx.strokeStyle = 'rgba(8, 12, 24, 0.36)';
+  ctx.lineWidth = Math.max(1, fontSize * 0.07);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.fill();
+
+  // "futuraia" semi-transparent label
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-
-  const centerX   = pillX + pillWidth / 2;
-  const textTop   = pillY + padY + fontSize;
-
-  ctx.fillText(line1, centerX, textTop);
-
-  // ── Line 2: Subtitle (smaller, muted) ────────────────────────────────────
-  const line2FontSize = Math.max(9, Math.round(fontSize * 0.78));
-  ctx.font      = `500 ${line2FontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto, sans-serif`;
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.90)'; // slate-400 tinted
-
-  ctx.fillText(line2, centerX, textTop + fontSize + lineGap);
+  ctx.lineJoin = 'round';
+  ctx.strokeText(label, startX + iconRadius * 2 + iconGap, textBaselineY);
+  ctx.fillText(label, startX + iconRadius * 2 + iconGap, textBaselineY);
 
   ctx.restore();
 }
 
+function loadAndStampImage(
+  srcUrl: string,
+  originalUrl: string,
+  corner: 'bottom-right' | 'bottom-left',
+  allowProxyFallback: boolean
+): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const cv = document.createElement('canvas');
+        cv.width = img.naturalWidth || img.width || 1024;
+        cv.height = img.naturalHeight || img.height || 1024;
+        const ctx = cv.getContext('2d');
+        if (!ctx) {
+          resolve(originalUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        stampDemoWatermarkOnCanvas(ctx, cv.width, cv.height, corner);
+
+        const mime = originalUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png';
+        const quality = mime === 'image/jpeg' ? 0.94 : undefined;
+        resolve(cv.toDataURL(mime, quality));
+      } catch (err) {
+        if (allowProxyFallback && /^https?:\/\//i.test(originalUrl)) {
+          loadAndStampImage(
+            `/api/proxy-image?url=${encodeURIComponent(originalUrl)}`,
+            originalUrl,
+            corner,
+            false
+          ).then(resolve);
+          return;
+        }
+        console.warn('Could not apply futuraia watermark to canvas:', err);
+        resolve(originalUrl);
+      }
+    };
+    img.onerror = () => {
+      if (allowProxyFallback && /^https?:\/\//i.test(originalUrl)) {
+        loadAndStampImage(
+          `/api/proxy-image?url=${encodeURIComponent(originalUrl)}`,
+          originalUrl,
+          corner,
+          false
+        ).then(resolve);
+        return;
+      }
+      resolve(originalUrl);
+    };
+    img.src = srcUrl;
+  });
+}
+
 /**
- * Applies the courtesy badge to an image URL/dataURI.
- * Returns a new dataURI with the baked-in badge.
+ * Applies the discrete bottom-right "futuraia" watermark to an image URL/dataURI.
  * If isDemo is false (paid/premium user), returns the original URL unchanged.
  */
 export async function applyDemoWatermarkToUrl(
@@ -151,38 +164,5 @@ export async function applyDemoWatermarkToUrl(
   corner: 'bottom-right' | 'bottom-left' = 'bottom-right'
 ): Promise<string> {
   if (!isDemo || !imageUrl) return imageUrl;
-
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const cv = document.createElement('canvas');
-        cv.width  = img.naturalWidth  || img.width  || 1024;
-        cv.height = img.naturalHeight || img.height || 1024;
-        const ctx = cv.getContext('2d');
-        if (!ctx) {
-          resolve(imageUrl);
-          return;
-        }
-
-        // Draw original image first
-        ctx.drawImage(img, 0, 0, cv.width, cv.height);
-
-        // Stamp courtesy pill badge in bottom-right corner
-        stampDemoWatermarkOnCanvas(ctx, cv.width, cv.height, corner);
-
-        const mime    = imageUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png';
-        const quality = mime === 'image/jpeg' ? 0.94 : undefined;
-        resolve(cv.toDataURL(mime, quality));
-      } catch (err) {
-        console.warn('Could not apply courtesy badge to canvas:', err);
-        resolve(imageUrl);
-      }
-    };
-    img.onerror = () => {
-      resolve(imageUrl);
-    };
-    img.src = imageUrl;
-  });
+  return loadAndStampImage(imageUrl, imageUrl, corner, true);
 }

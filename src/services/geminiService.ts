@@ -2463,7 +2463,9 @@ export async function chatWithAdvisor(
   // Cuota de consultas — para enforcement en el backend
   dailyConsultsUsed?: number,
   monthlyConsultsUsed?: number,
-  activePlan?: string
+  activePlan?: string,
+  isGuest?: boolean,
+  hasFreeTrial?: boolean
 ): Promise<string> {
 
   const apiEndpoint = "/api/gemini/chatWithAdvisor";
@@ -2480,7 +2482,9 @@ export async function chatWithAdvisor(
     planName,
     dailyConsultsUsed: dailyConsultsUsed ?? 0,
     monthlyConsultsUsed: monthlyConsultsUsed ?? 0,
-    activePlan: activePlan || 'free'
+    activePlan: activePlan || 'free',
+    isGuest: Boolean(isGuest),
+    hasFreeTrial: Boolean(hasFreeTrial)
   };
 
   const clientFallback = async (): Promise<string> => {

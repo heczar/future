@@ -562,8 +562,61 @@ export default function FuturaGeminiStudio({
 }: FuturaGeminiStudioProps) {
   const userEmail = (auth.currentUser?.email || profile?.email || '').toLowerCase().trim();
   const isMaster = userEmail === 'heczaroficial@gmail.com' || Boolean(profile?.roles?.includes('Administrador Principal'));
-  const credits = isMaster ? 999999 : (profile?.credits ?? 4);
+  const credits = isMaster ? 999999 : (profile?.credits ?? 0);
   const isGuest = !auth.currentUser || auth.currentUser.isAnonymous;
+  const hasFreeEmailTrial = !isGuest && !isMaster && !profile?.isPremium && !profile?.trialUsed && Boolean(userEmail);
+
+  const markFreeEmailTrialConsumed = () => {
+    if (!hasFreeEmailTrial) return;
+    onUpdateProfile({
+      ...profile,
+      trialUsed: true,
+      trialChannel: 'WEB',
+      trialUsedAt: new Date().toISOString()
+    });
+  };
+
+  const buildRegistrationRequiredMsg = (taskTitle: string, brandLabel: string): StudioMessage => ({
+    id: `auth_trial_${Date.now()}`,
+    role: 'assistant',
+    text: cleanFuturaText(
+      `### 🎁 Registra tu correo para generar tu Prueba Gratuita\n\n` +
+      `Para producir **${taskTitle}** en pantalla ahora mismo sin costo, solo registra tu correo gratis en FUTURA.\n\n` +
+      `✨ **Qué recibes al registrar tu correo:**\n` +
+      `* **1 diseño completo gratis en pantalla** (logo, flyer o producto personalizado).\n` +
+      `* Incluye una marca de agua discreta (\`futuraia\`) en la esquina inferior derecha.\n` +
+      `* Acceso inmediato para probar la plataforma sin pagar por adelantado.`
+    ),
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    quickReplies: [
+      { label: '🎁 Registrar Correo y Generar Gratis', actionPrompt: '__OPEN_AUTH_REGISTER__' },
+      { label: '🔑 Ya tengo cuenta · Iniciar Sesión', actionPrompt: '__OPEN_AUTH_LOGIN__' },
+      { label: '✍️ Redactar Copy Gratis', actionPrompt: `Redactar copy de venta para ${brandLabel}` }
+    ],
+    isQuotaWarning: true
+  });
+
+  const buildMembershipRequiredMsg = (taskTitle: string, brandLabel: string, alreadyUsedTrial: boolean): StudioMessage => ({
+    id: `val_insufficient_${Date.now()}`,
+    role: 'assistant',
+    text: cleanFuturaText(
+      `### 👑 Activa tu Membresía para Seguir Generando en Alta Resolución\n\n` +
+      (alreadyUsedTrial
+        ? `Ya disfrutaste de tu **Prueba Gratuita por correo**. Para ejecutar **${taskTitle}** limpio, en máxima resolución y sin marca de agua \`futuraia\`, activa tu plan mensual:\n\n`
+        : `Para ejecutar **${taskTitle}** necesitas saldo activo en tu plan:\n\n`) +
+      `* **Membresía Pilot ($10/mes):** 25 diseños HD + 180 asesorías IA.\n` +
+      `* **Membresía Pro ($22/mes):** 70 diseños 4K + Bóveda completa (Más Elegida).\n` +
+      `* **Membresía Agency ($45/mes):** 150 diseños 8K multimarca.\n\n` +
+      `💡 *¿Quieres algo especial?* Te lo genero directo 1 a 1 por WhatsApp (**+58 422-0596313**).`
+    ),
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    quickReplies: [
+      { label: '👑 Activar Membresía ($10 · $22 · $45)', actionPrompt: '__VIEW_PLANS__' },
+      { label: '✍️ Redactar Copy Gratis', actionPrompt: `Redactar copy de venta para ${brandLabel}` },
+      { label: '📲 Diseño Especial Directo (WhatsApp)', actionPrompt: 'Quiero solicitar un diseño especial directo por WhatsApp' }
+    ],
+    isQuotaWarning: true
+  });
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -671,9 +724,14 @@ export default function FuturaGeminiStudio({
         { label: '👑 Planes y Membresías', actionPrompt: 'Quiero ver los planes y membresías disponibles' }
       ];
     } else {
-      text = `¡Hola! Te doy la bienvenida a **FUTURA**, tu consultora estratégica y suite de diseño con Inteligencia Artificial.\n\nSi vienes a solicitar tu **Muestra de Diseño de Cortesía (100% Gratis)**, estás en el lugar correcto 🎁.\n\nAquí no solo generamos gráficos: **te acompañamos en todo el proceso creativo y comercial** para definir la identidad, los colores y el mensaje que harán destacar tu negocio.\n\nPara iniciar tu asesoría y preparar tu muestra:\n1️⃣ ¿Cuál es tu nombre personal?\n2️⃣ ¿Cómo se llama tu marca o de qué se trata tu proyecto comercial?\n\n*(También puedes subir tu logotipo o boceto en el clip 📎 para analizarlo de inmediato).*`;
+      const trialBanner = isGuest
+        ? `Si registras tu correo gratis aquí mismo, recibes **1 Prueba Gratuita completa en pantalla** 🎁 (con marca de agua discreta \`futuraia\` en la esquina).\n\n`
+        : hasFreeEmailTrial
+          ? `Tienes **1 Prueba Gratuita activa** con tu correo registrado 🎁: pídele tu logo, flyer o producto ahora y lo generamos en pantalla al instante.\n\n`
+          : '';
+      text = `¡Hola! Te doy la bienvenida a **FUTURA**, tu consultora estratégica y suite de diseño con Inteligencia Artificial.\n\n${trialBanner}Aquí no solo generamos gráficos: **te acompañamos en todo el proceso creativo y comercial** para definir la identidad, los colores y el mensaje que harán destacar tu negocio.\n\nPara empezar:\n1️⃣ ¿Cuál es tu nombre?\n2️⃣ ¿Cómo se llama tu marca o de qué se trata tu proyecto?\n\n*(También puedes subir tu logotipo o boceto con el botón **+**).*`;
       quickReplies = [
-        { label: '🎁 Pedir mi Muestra Gratis', actionPrompt: '¡Hola! Vengo a solicitar mi muestra de diseño de cortesía para mi negocio. ¿Cómo empezamos?' },
+        ...(isGuest ? [{ label: '🎁 Registrar Correo (1 Diseño Gratis)', actionPrompt: '__OPEN_AUTH_REGISTER__' }] : []),
         { label: '🎨 Diseñar mi Logotipo', actionPrompt: 'Quiero diseñar el logotipo oficial para mi marca', actionType: 'logos' },
         { label: '🚀 Crear Flyer Comercial', actionPrompt: 'Quiero crear un flyer publicitario comercial para mi negocio', actionType: 'flyers' },
         { label: '👑 Ver Planes y Membresías', actionPrompt: 'Quiero conocer los planes y membresías de FUTURA para mi negocio' }
@@ -1951,15 +2009,20 @@ export default function FuturaGeminiStudio({
       lastGenGuard.ts = nowTs;
     }
     const finalBrandName = brandNameInput || activeBrand?.name || pendingBrandName || 'Mi Marca';
-    const effectiveTokenCost = tokenCostOverride !== undefined
+    const rawTokenCost = tokenCostOverride !== undefined
       ? tokenCostOverride
       : (type === 'copys' ? 0 : 1);
 
-    // ── REGLA DE CRÉDITOS (corregida) ───────────────────────────────────────
-    // isMaster = acceso ilimitado SOLO para el administrador principal.
-    // isPremium determina el PLAN (cuotas mensuales), NO exenta el saldo de $GUP.
-    // Los créditos ($GUP) son la única moneda para renders de imágenes.
-    const hasImageTokens = isMaster || credits >= effectiveTokenCost;
+    // ── REGLA DE CRÉDITOS & PRUEBA GRATUITA POR CORREO REGISTRADO ───────────
+    // Quien registre su correo recibe 1 prueba gratuita en pantalla (marca de agua discreta "futuraia").
+    const isUsingFreeEmailTrial =
+      type !== 'copys' &&
+      !isMaster &&
+      credits < rawTokenCost &&
+      hasFreeEmailTrial;
+
+    const effectiveTokenCost = isUsingFreeEmailTrial ? 0 : rawTokenCost;
+    const hasImageTokens = isMaster || credits >= effectiveTokenCost || isUsingFreeEmailTrial;
 
     // SYNERGY: If user is creating a brand from scratch, persist it immediately in Firestore
     let targetBrandId = activeBrand?.id;
@@ -1984,28 +2047,22 @@ export default function FuturaGeminiStudio({
       }
     }
 
-    // RULE: Images cost tokens. Advice and Copys follow Hub advisory quota.
+    // RULE: Guests must register email first; registered users past their 1 free trial need membership/credits.
     if (type !== 'copys' && !hasImageTokens) {
-      const quotaMsg: StudioMessage = {
-        id: `quota_${Date.now()}`,
-        role: 'assistant',
-        text: cleanFuturaText(
-          `Para renderizar logotipos vectoriales, flyers comerciales 8K y producto personalizado se requiere saldo de **Tokens FUTURA** (tus tokens adquiridos nunca vencen).\n\nEsta tarea requiere **${effectiveTokenCost} Token(s)** y actualmente dispones de **${credits} Token(s)**. Puedes recargar un pack desde $5 o activar tu membresía para generar tus propuestas al instante.`
-        ),
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        quickReplies: [
-          { label: '💎 Activar Membresía o Recargar Tokens', actionPrompt: '__VIEW_PLANS__' },
-          { label: '✍️ Redactar Copy Persuasivo', actionPrompt: `Redactar copy de venta para ${finalBrandName}` }
-        ],
-        isQuotaWarning: true
-      };
-
-      setMessages(prev => [...prev, quotaMsg]);
+      const assetLabel = type === 'logos' ? `Logotipo de ${finalBrandName}` : type === 'products' ? `Producto de ${finalBrandName}` : `Flyer de ${finalBrandName}`;
+      const gateMsg = isGuest
+        ? buildRegistrationRequiredMsg(assetLabel, finalBrandName)
+        : buildMembershipRequiredMsg(assetLabel, finalBrandName, Boolean(profile?.trialUsed));
+      setMessages(prev => {
+        const next = [...prev, gateMsg];
+        saveCurrentSession(next, finalBrandName);
+        return next;
+      });
       return;
     }
 
     // ── VALIDACIÓN DE CUOTA MENSUAL DE IMÁGENES ──────────────────────────────
-    if (type !== 'copys' && !isMaster && auth.currentUser?.uid) {
+    if (type !== 'copys' && !isMaster && !isUsingFreeEmailTrial && auth.currentUser?.uid) {
       try {
         await assertHasQuota(
           auth.currentUser.uid,
@@ -2169,12 +2226,14 @@ export default function FuturaGeminiStudio({
             colors: effectiveColors,
             isPremium: profile.isPremium,
             isMaster: isMaster,
+            activePlan: profile?.activePlan || 'free',
             userEmail
           }
         );
 
         let primaryUrl = '';
         let proposals: Array<{ id: string; name: string; imageUrl: string }> = [];
+        const serverWatermarked = Boolean(res && typeof res === 'object' && res.isWatermarked);
 
         if (typeof res === 'string') {
           primaryUrl = res;
@@ -2198,9 +2257,9 @@ export default function FuturaGeminiStudio({
             ];
           }
 
-          // Aplicar Marca de Agua oficial de FUTURA si es cuenta DEMO
-          const isDemo = isDemoAccount(profile, userEmail);
-          if (isDemo) {
+          // Aplicar Marca de Agua discreta "futuraia" si es cuenta DEMO o Prueba Gratuita (sin duplicar si ya vino del servidor)
+          const isDemo = isUsingFreeEmailTrial || isDemoAccount(profile, userEmail);
+          if (isDemo && !serverWatermarked) {
             if (primaryUrl) {
               primaryUrl = await applyDemoWatermarkToUrl(primaryUrl, true);
             }
@@ -2212,6 +2271,9 @@ export default function FuturaGeminiStudio({
                 }))
               );
             }
+          }
+          if (isUsingFreeEmailTrial && (primaryUrl || proposals.length > 0)) {
+            markFreeEmailTrialConsumed();
           }
 
           // Auto-enlazar de inmediato el logotipo generado a la Bóveda de Marca
@@ -2230,9 +2292,9 @@ export default function FuturaGeminiStudio({
           }
         }
 
-        const isDemo = isDemoAccount(profile, userEmail);
+        const isDemo = isUsingFreeEmailTrial || isDemoAccount(profile, userEmail);
         const demoNote = isDemo 
-          ? `\n\n⚡ **Versión Demo:** Tus propuestas incluyen la Marca de Agua oficial de FUTURA. Puedes desbloquear descargas limpias en 4K/8K activando cualquiera de nuestros planes de membresía.` 
+          ? `\n\n✨ **Prueba Gratuita (marca discreta \`futuraia\`):** Tu diseño incluye la marca semitransparente \`futuraia\` en la esquina inferior derecha. Activa Pilot ($10), Pro ($22) o Agency ($45) para descargas limpias en 8K sin marca de agua.` 
           : '';
 
         const assistantMsg: StudioMessage = {
@@ -2539,6 +2601,7 @@ export default function FuturaGeminiStudio({
             colors: effectiveFlyerColors,
             isPremium: profile.isPremium,
             isMaster: isMaster,
+            activePlan: profile?.activePlan || 'free',
             userEmail,
             legalRif: resolvedLegalRif,
             hasBrandLogo: hasOfficialLogo,
@@ -2590,13 +2653,16 @@ export default function FuturaGeminiStudio({
           }
         }
 
-        const isDemo = isDemoAccount(profile, userEmail);
-        if (isDemo && flyerUrl) {
+        const isDemo = isUsingFreeEmailTrial || isDemoAccount(profile, userEmail);
+        if (isDemo && flyerUrl && !res?.isWatermarked) {
           flyerUrl = await applyDemoWatermarkToUrl(flyerUrl, true);
+        }
+        if (isUsingFreeEmailTrial && flyerUrl) {
+          markFreeEmailTrialConsumed();
         }
 
         const flyerDemoNote = isDemo
-          ? `\n\n⚡ **Versión Demo:** Este flyer incluye la Marca de Agua oficial de FUTURA. Para obtener renders publicitarios limpios sin marca de agua, activa tu membresía en FUTURA.`
+          ? `\n\n✨ **Prueba Gratuita (marca discreta \`futuraia\`):** Este flyer incluye la marca semitransparente \`futuraia\` en la esquina inferior derecha. Para obtener renders limpios en 8K sin marca de agua, activa tu membresía en FUTURA.`
           : '';
 
         const modelUsedLabel = 'FUTURA 2.5';
@@ -2762,6 +2828,7 @@ export default function FuturaGeminiStudio({
             colors: effectiveMockupColors,
             isPremium: profile.isPremium,
             isMaster: isMaster,
+            activePlan: profile?.activePlan || 'free',
             userEmail,
             designCommands: mockupCmdPlan.allCommands,
             fontStyle: brandRequirements?.visualStyle || undefined
@@ -2775,13 +2842,16 @@ export default function FuturaGeminiStudio({
           ? res.appliedCommands
           : mockupCmdPlan.allCommands;
 
-        const isDemo = isDemoAccount(profile, userEmail);
-        if (isDemo && mockupUrl) {
+        const isDemo = isUsingFreeEmailTrial || isDemoAccount(profile, userEmail);
+        if (isDemo && mockupUrl && !res?.isWatermarked) {
           mockupUrl = await applyDemoWatermarkToUrl(mockupUrl, true);
+        }
+        if (isUsingFreeEmailTrial && mockupUrl) {
+          markFreeEmailTrialConsumed();
         }
 
         const mockupDemoNote = isDemo
-          ? `\n\n⚡ **Versión Demo:** Este mockup incluye la Marca de Agua oficial de FUTURA. Activa tu membresía para descargar tus presentaciones de empaque en máxima resolución sin marcas de agua.`
+          ? `\n\n✨ **Prueba Gratuita (marca discreta \`futuraia\`):** Este mockup incluye la marca semitransparente \`futuraia\` en la esquina inferior derecha. Activa tu membresía para descargar tus empaques en máxima resolución sin marcas de agua.`
           : '';
 
         const assistantMsg: StudioMessage = {
@@ -2899,29 +2969,21 @@ export default function FuturaGeminiStudio({
   // ──────────────────────────────────────────────────────────────────────────
   const requestTokenValidation = async (task: PendingTokenTask) => {
     const userBalance = isMaster ? 999999 : credits;
-    const hasSufficient = isMaster || userBalance >= task.tokenCost;
-    const remaining = isMaster ? '∞' : Math.max(0, userBalance - task.tokenCost);
+    const isTrialEligible = task.type !== 'copys' && !isMaster && userBalance < task.tokenCost && hasFreeEmailTrial;
+    const hasSufficient = isMaster || userBalance >= task.tokenCost || isTrialEligible;
+
+    if (task.type !== 'copys' && isGuest && !isMaster) {
+      const regMsg = buildRegistrationRequiredMsg(task.title, task.brandName);
+      setMessages(prev => {
+        const next = [...prev, regMsg];
+        saveCurrentSession(next, task.brandName);
+        return next;
+      });
+      return;
+    }
 
     if (!hasSufficient) {
-      const insufficientMsg: StudioMessage = {
-        id: `val_insufficient_${Date.now()}`,
-        role: 'assistant',
-        text: cleanFuturaText(
-          `### 👑 Activa tu Membresía para Generar en Alta Resolución\n\n` +
-          `Para ejecutar **${task.title}** necesitas saldo activo en tu plan.\n\n` +
-          `* **Membresía Pilot ($10/mes):** 25 diseños HD + 180 asesorías IA.\n` +
-          `* **Membresía Pro ($22/mes):** 70 diseños 4K + Bóveda completa (Más Elegida).\n` +
-          `* **Membresía Agency ($45/mes):** 150 diseños 8K multimarca.\n\n` +
-          `💡 *¿Quieres algo especial?* Te lo genero directo 1 a 1 por WhatsApp (**+58 422-0596313**).`
-        ),
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        quickReplies: [
-          { label: '👑 Activar Membresía ($10 · $22 · $45)', actionPrompt: '__VIEW_PLANS__' },
-          { label: '✍️ Redactar Copy Gratis', actionPrompt: `Redactar copy de venta para ${task.brandName}` },
-          { label: '📲 Diseño Especial Directo (WhatsApp)', actionPrompt: 'Quiero solicitar un diseño especial directo por WhatsApp' }
-        ],
-        isQuotaWarning: true
-      };
+      const insufficientMsg = buildMembershipRequiredMsg(task.title, task.brandName, Boolean(profile?.trialUsed));
       setMessages(prev => {
         const next = [...prev, insufficientMsg];
         saveCurrentSession(next, task.brandName);
@@ -2930,7 +2992,7 @@ export default function FuturaGeminiStudio({
       return;
     }
 
-    // Ejecución directa sin pantalla extra de confirmación cuando ya tiene saldo/membresía
+    // Ejecución directa sin pantalla extra de confirmación cuando ya tiene saldo, membresía o su prueba gratuita por correo
     setPendingTokenTask(null);
     await triggerAssetGeneration(
       task.type,
@@ -2939,7 +3001,7 @@ export default function FuturaGeminiStudio({
       task.attachment,
       Boolean(task.isCorrection),
       task.prevAssetUrl,
-      task.tokenCost
+      isTrialEligible ? 0 : task.tokenCost
     );
   };
 
@@ -2969,6 +3031,16 @@ export default function FuturaGeminiStudio({
 
     setSlashFilterQuery(null);
     setIsCommandPaletteOpen(false);
+
+    // Interceptar apertura directa de registro / login para reclamar prueba gratuita
+    if (text === '__OPEN_AUTH_REGISTER__') {
+      onOpenAuth?.(true);
+      return;
+    }
+    if (text === '__OPEN_AUTH_LOGIN__') {
+      onOpenAuth?.(false);
+      return;
+    }
 
     // Interceptar apertura directa de recarga de créditos
     if (text === '__VIEW_PLANS__' || text === '__OPEN_RECHARGE_MODAL__') {
@@ -3518,7 +3590,9 @@ export default function FuturaGeminiStudio({
         currentPlan,
         dailyConsults,
         monthlyConsults,
-        profile?.activePlan || 'free'
+        profile?.activePlan || 'free',
+        isGuest,
+        hasFreeEmailTrial
       );
 
       // Check if response is JSON (from futura_studio mode)

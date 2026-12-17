@@ -42,7 +42,28 @@ import { generateVectorBrandLogoSVG } from "../../src/services/brandIntelligence
 import { resolveDesignCommands } from "../../src/services/designCommandsEngine.js";
 import { recordServerInferenceLog } from "../_admin/inferenceLogs.js";
 import { applyFuturaWatermark } from "../_utils/watermark.js";
+import { getSharedFirestoreDb } from "../_utils/firestoreAdmin.js";
 import { whatsAppStore } from "../_whatchimp/store.js";
+
+async function applyFuturaWatermarkToImageSource(imageSource: string): Promise<string> {
+  if (!imageSource || typeof imageSource !== 'string') return imageSource;
+  let buf: Buffer | null = null;
+  if (imageSource.startsWith('data:image/')) {
+    const match = imageSource.match(/^data:image\/[a-zA-Z+.-]+;base64,(.+)$/);
+    if (match) {
+      buf = Buffer.from(match[1], 'base64');
+    }
+  } else if (imageSource.startsWith('http://') || imageSource.startsWith('https://')) {
+    const fetched = await fetch(imageSource);
+    if (fetched.ok) {
+      const arr = await fetched.arrayBuffer();
+      buf = Buffer.from(arr);
+    }
+  }
+  if (!buf) return imageSource;
+  const watermarked = await applyFuturaWatermark(buf);
+  return `data:image/png;base64,${watermarked.toString('base64')}`;
+}
 
 // ---------------------------------------------------------------------------
 // CANDADO ANTI-REINTENTOS: si Ideogram responde 402 / sin saldo / 401 / 429,
@@ -549,49 +570,83 @@ export default async function handler(req: any, res: any) {
                    (typeof userEmail === 'string' && userEmail.toLowerCase().includes('admin')) ||
                    req.headers['x-is-subscriber'] === 'true';
 
-  // BLINDAJE ANTIFRAUDE Y CONTROL DE MUESTRA ÚNICA (Web <-> WhatsApp)
+  // BLINDAJE ANTIFRAUDE Y CONTROL DE MUESTRA ÚNICA (Web <-> WhatsApp + Firestore)
+  const cleanUserEmail = (typeof userEmail === 'string' ? userEmail : '').trim().toLowerCase();
   if (!isMember) {
-    const checkEmail = (typeof userEmail === 'string' ? userEmail : '').trim().toLowerCase();
-    if (checkEmail) {
-      const trialCheck = whatsAppStore.isTrialConsumed(undefined, checkEmail);
-      if (trialCheck.consumed) {
-        const canalText = trialCheck.channel === 'WHATSAPP' ? 'WhatsApp (FUTURA LITE)' : 'nuestra plataforma Web';
-        return res.status(403).json({
-          error: 'TRIAL_ALREADY_USED',
-          message: `⚠️ Ya has utilizado tu única generación de prueba gratuita (en ${canalText}). Para continuar creando diseños profesionales en alta resolución y sin marca de agua, adquiere una membresía oficial (PILOT, PRO o AGENCY).`
-        });
+    if (!cleanUserEmail) {
+      return res.status(401).json({
+        error: 'EMAIL_REQUIRED_FOR_TRIAL',
+        message: 'Registra tu correo en FUTURA para desbloquear tu prueba gratuita de bienvenida.'
+      });
+    }
+
+    await whatsAppStore.syncFromCloud().catch(() => {});
+    const trialCheck = whatsAppStore.isTrialConsumed(undefined, cleanUserEmail);
+    let firestoreTrialUsed = false;
+    try {
+      const fsDb = await getSharedFirestoreDb();
+      if (fsDb) {
+        const snap = await fsDb.collection('users').where('email', '==', cleanUserEmail).limit(1).get();
+        if (!snap.empty && snap.docs[0].data()?.trialUsed === true) {
+          firestoreTrialUsed = true;
+        }
       }
+    } catch (fsErr) {
+      console.warn('[TRIAL CHECK FIRESTORE WARN]', fsErr);
+    }
+
+    if (trialCheck.consumed || firestoreTrialUsed) {
+      const canalText = trialCheck.channel === 'WHATSAPP' ? 'WhatsApp (FUTURA LITE)' : 'nuestra plataforma Web';
+      return res.status(403).json({
+        error: 'TRIAL_ALREADY_USED',
+        message: `⚠️ Ya has utilizado tu única generación de prueba gratuita (en ${canalText}). Para continuar creando diseños profesionales sin marca de agua, adquiere una membresía oficial (PILOT, PRO o AGENCY).`
+      });
     }
   }
 
-  // Interceptar res.json para estampar la marca de agua central obligatoria en usuarios demo
+  // Interceptar res.json para estampar la marca de agua discreta "futuraia" en usuarios demo / prueba gratuita
   const originalJson = res.json.bind(res);
   (res as any).json = (data: any) => {
-    if (!isMember && data && data.imageUrl && typeof data.imageUrl === 'string') {
+    const hasPrimaryImage = Boolean(data && typeof data.imageUrl === 'string' && data.imageUrl);
+    const hasVariations = Boolean(data && Array.isArray(data.variations) && data.variations.length > 0);
+    if (!isMember && data && (hasPrimaryImage || hasVariations)) {
       (async () => {
         try {
-          let buf: Buffer | null = null;
-          if (data.imageUrl.startsWith('data:image/')) {
-            const match = data.imageUrl.match(/^data:image\/[a-zA-Z+.-]+;base64,(.+)$/);
-            if (match) {
-              buf = Buffer.from(match[1], 'base64');
-            }
-          } else if (data.imageUrl.startsWith('http://') || data.imageUrl.startsWith('https://')) {
-            const fetched = await fetch(data.imageUrl);
-            if (fetched.ok) {
-              const arr = await fetched.arrayBuffer();
-              buf = Buffer.from(arr);
-            }
+          if (hasPrimaryImage) {
+            data.imageUrl = await applyFuturaWatermarkToImageSource(data.imageUrl);
           }
-          if (buf) {
-            const watermarked = await applyFuturaWatermark(buf);
-            data.imageUrl = `data:image/png;base64,${watermarked.toString('base64')}`;
-            data.isWatermarked = true;
-            data.isTrialSample = true;
+          if (hasVariations) {
+            data.variations = await Promise.all(
+              data.variations.map(async (v: any) =>
+                v && typeof v.imageUrl === 'string' && v.imageUrl
+                  ? { ...v, imageUrl: await applyFuturaWatermarkToImageSource(v.imageUrl) }
+                  : v
+              )
+            );
           }
-          const cleanEmail = (typeof userEmail === 'string' ? userEmail : '').trim().toLowerCase();
-          if (cleanEmail) {
-            whatsAppStore.consumeTrial('', cleanEmail, 'WEB');
+          data.isWatermarked = true;
+          data.isTrialSample = true;
+
+          if (cleanUserEmail) {
+            whatsAppStore.consumeTrial('', cleanUserEmail, 'WEB');
+            try {
+              const fsDb = await getSharedFirestoreDb();
+              if (fsDb) {
+                const snap = await fsDb.collection('users').where('email', '==', cleanUserEmail).limit(1).get();
+                if (!snap.empty) {
+                  await snap.docs[0].ref.set(
+                    {
+                      trialUsed: true,
+                      trialChannel: 'WEB',
+                      trialUsedAt: new Date().toISOString()
+                    },
+                    { merge: true }
+                  );
+                }
+              }
+            } catch (fsWriteErr) {
+              console.warn('[TRIAL CONSUME FIRESTORE WARN]', fsWriteErr);
+            }
           }
         } catch (wErr) {
           console.error('[WATERMARK WEB DEMO ERROR]', wErr);

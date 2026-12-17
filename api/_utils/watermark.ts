@@ -29,91 +29,55 @@ export async function applyFuturaWatermark(imageBuffer: Buffer): Promise<Buffer>
     const width = metadata.width || 1024;
     const height = metadata.height || 1024;
 
-  const fontSizeTitle = Math.round(width * 0.10);
-  const fontSizeSubtitle = Math.round(width * 0.032);
-  const fontSizeUrl = Math.round(width * 0.026);
+    // Marca de agua discreta estilo Gemini en la esquina inferior derecha:
+    // destello minimalista + "futuraia" semitransparente sin invadir el diseño.
+    const fontSize = Math.max(13, Math.min(26, Math.round(width * 0.022)));
+    const marginX = Math.max(14, Math.round(width * 0.022));
+    const marginY = Math.max(14, Math.round(height * 0.022));
+    const iconSize = Math.round(fontSize * 0.92);
+    const gap = Math.max(5, Math.round(fontSize * 0.32));
+    const textY = height - marginY;
+    const textRightX = width - marginX;
+    const estTextWidth = Math.round(fontSize * 4.15);
+    const sparkleCenterX = textRightX - estTextWidth - gap - iconSize * 0.5;
+    const sparkleCenterY = textY - fontSize * 0.34;
+    const rOuter = iconSize * 0.5;
+    const rInner = iconSize * 0.16;
 
-  // Marca de agua de ALTO IMPACTO y 100% identificable sobre cualquier fondo (claro, oscuro o multicolor)
-  // Utiliza doble contorno, fondo frosted sutil y tipografía nítida
-  const svgWatermark = `
-    <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <filter id="watermarkShadow" x="-30%" y="-30%" width="160%" height="160%">
-          <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#000000" flood-opacity="0.95"/>
-          <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#000000" flood-opacity="0.8"/>
-        </filter>
-        <linearGradient id="wmGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92" />
-          <stop offset="100%" stop-color="#E2E8F0" stop-opacity="0.85" />
-        </linearGradient>
-      </defs>
-
-      <!-- Banda diagonal de seguridad semitransparente -->
-      <g transform="translate(${width / 2}, ${height / 2}) rotate(-28)">
-        <!-- Fondo de contraste sutil para garantizar lectura en fotos claras y oscuras -->
-        <rect 
-          x="${-width * 0.65}" 
-          y="${-height * 0.12}" 
-          width="${width * 1.3}" 
-          height="${height * 0.24}" 
-          rx="24" 
-          fill="rgba(8, 12, 22, 0.55)" 
-          stroke="rgba(255, 255, 255, 0.35)" 
-          stroke-width="2.5"
-          filter="url(#watermarkShadow)" />
-
-        <!-- TÍTULO PRINCIPAL: FUTURA -->
-        <text 
-          x="0" 
-          y="${-fontSizeTitle * 0.12}" 
-          font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" 
-          font-size="${fontSizeTitle}" 
-          font-weight="900" 
-          letter-spacing="14" 
-          text-anchor="middle" 
-          fill="url(#wmGradient)"
-          stroke="#000000"
-          stroke-width="5"
-          paint-order="stroke fill"
-          filter="url(#watermarkShadow)">
-          FUTURA
-        </text>
-
-        <!-- SUBTÍTULO: MUESTRA DE CORTESÍA -->
-        <text 
-          x="0" 
-          y="${Math.round(fontSizeSubtitle * 1.5)}" 
-          font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" 
-          font-size="${fontSizeSubtitle}" 
-          font-weight="800" 
-          letter-spacing="7" 
-          text-anchor="middle" 
-          fill="#38BDF8"
-          stroke="#000000"
-          stroke-width="3"
-          paint-order="stroke fill"
-          filter="url(#watermarkShadow)">
-          ⚡ MUESTRA DE CORTESÍA ⚡
-        </text>
-
-        <!-- ENLACE WEB -->
-        <text 
-          x="0" 
-          y="${Math.round(fontSizeSubtitle * 2.7)}" 
-          font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" 
-          font-size="${fontSizeUrl}" 
-          font-weight="700" 
-          letter-spacing="5" 
-          text-anchor="middle" 
-          fill="#FFFFFF"
-          stroke="#000000"
-          stroke-width="2"
-          paint-order="stroke fill">
-          futura.com.ve • ACTIVA TU PLAN PARA 8K SIN MARCA
-        </text>
-      </g>
-    </svg>
-  `;
+    const svgWatermark = `
+      <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="futuraiaShadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="1" stdDeviation="2.2" flood-color="#05070e" flood-opacity="0.45"/>
+          </filter>
+        </defs>
+        <g opacity="0.62" filter="url(#futuraiaShadow)">
+          <path
+            d="M ${sparkleCenterX} ${sparkleCenterY - rOuter}
+               Q ${sparkleCenterX + rInner * 0.35} ${sparkleCenterY - rInner * 0.35} ${sparkleCenterX + rOuter} ${sparkleCenterY}
+               Q ${sparkleCenterX + rInner * 0.35} ${sparkleCenterY + rInner * 0.35} ${sparkleCenterX} ${sparkleCenterY + rOuter}
+               Q ${sparkleCenterX - rInner * 0.35} ${sparkleCenterY + rInner * 0.35} ${sparkleCenterX - rOuter} ${sparkleCenterY}
+               Q ${sparkleCenterX - rInner * 0.35} ${sparkleCenterY - rInner * 0.35} ${sparkleCenterX} ${sparkleCenterY - rOuter} Z"
+            fill="rgba(255, 255, 255, 0.92)"
+            stroke="rgba(8, 12, 24, 0.35)"
+            stroke-width="0.9"
+          />
+          <text
+            x="${textRightX}"
+            y="${textY}"
+            font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif"
+            font-size="${fontSize}"
+            font-weight="600"
+            letter-spacing="0.4"
+            text-anchor="end"
+            fill="rgba(255, 255, 255, 0.92)"
+            stroke="rgba(8, 12, 24, 0.38)"
+            stroke-width="1.4"
+            paint-order="stroke fill"
+          >futuraia</text>
+        </g>
+      </svg>
+    `;
 
     return await sharp(imageBuffer)
       .composite([
