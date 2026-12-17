@@ -91,10 +91,13 @@ import CreditRechargeModal from './CreditRechargeModal';
 import {
   DESIGN_COMMANDS,
   DesignCommandId,
+  DesignCommandSpec,
+  getDesignCommandSpec,
   parseExplicitDesignCommands,
   resolveDesignCommands,
   hasNewFormatOrSeasonCommand
 } from '../services/designCommandsEngine';
+import { CommandVisualPreview } from './CommandVisualPreview';
 
 // Limpieza elegante de texto: elimina asteriscos dobles, caracteres markdown y filtraciones de metadatos internos
 export function cleanFuturaText(rawText: string): string {
@@ -672,6 +675,8 @@ export default function FuturaGeminiStudio({
   const voiceChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
   const recordStartTimeRef = useRef<number>(0);
+  const speechRecognitionRef = useRef<any>(null);
+  const speechTranscriptRef = useRef<string>('');
   const voiceAudioCacheRef = useRef<Map<string, VoiceAudioSource>>(new Map());
   const guestSessionConsultsRef = useRef<number>(0);
 
@@ -685,17 +690,32 @@ export default function FuturaGeminiStudio({
   useEffect(() => {
     return () => {
       if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+      try {
+        speechRecognitionRef.current?.abort?.();
+      } catch {}
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       }
     };
   }, []);
 
+  const stopSpeechRecognition = () => {
+    if (speechRecognitionRef.current) {
+      try {
+        speechRecognitionRef.current.onend = null;
+        speechRecognitionRef.current.onerror = null;
+        speechRecognitionRef.current.stop?.();
+      } catch {}
+      speechRecognitionRef.current = null;
+    }
+  };
+
   const stopRecordingMediaTracks = () => {
     if (recordTimerRef.current) {
       window.clearInterval(recordTimerRef.current);
       recordTimerRef.current = null;
     }
+    stopSpeechRecognition();
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
@@ -703,6 +723,78 @@ export default function FuturaGeminiStudio({
     mediaRecorderRef.current = null;
     setIsRecordingVoice(false);
     setVoiceRecordSeconds(0);
+  };
+
+  const encodeBlobToWavDataUrl = async (audioBlob: Blob): Promise<string> => {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return '';
+    let ctx: AudioContext | null = null;
+    try {
+      ctx = new AudioCtx();
+      const arrayBuf = await audioBlob.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+      const targetRate = 16000;
+      const targetLength = Math.max(1, Math.ceil(decoded.duration * targetRate));
+      const OfflineCtx = window.OfflineAudioContext || (window as any).webkitOfflineAudioContext;
+
+      let monoSamples: Float32Array;
+      if (OfflineCtx) {
+        const offline = new OfflineCtx(1, targetLength, targetRate);
+        const src = offline.createBufferSource();
+        src.buffer = decoded;
+        src.connect(offline.destination);
+        src.start(0);
+        const rendered = await offline.startRendering();
+        monoSamples = rendered.getChannelData(0);
+      } else {
+        const raw = decoded.getChannelData(0);
+        const ratio = decoded.sampleRate / targetRate;
+        monoSamples = new Float32Array(targetLength);
+        for (let i = 0; i < targetLength; i++) {
+          monoSamples[i] = raw[Math.min(raw.length - 1, Math.floor(i * ratio))] || 0;
+        }
+      }
+
+      const dataSize = monoSamples.length * 2;
+      const wavBuffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(wavBuffer);
+      const writeStr = (offset: number, s: string) => {
+        for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+      };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, 'WAVEfmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataSize, true);
+
+      let offset = 44;
+      for (let i = 0; i < monoSamples.length; i++) {
+        const sample = Math.max(-1, Math.min(1, monoSamples[i]));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+        offset += 2;
+      }
+
+      const wavBlob = new Blob([wavBuffer], { type: 'audio/wav' });
+      return await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(wavBlob);
+      });
+    } catch {
+      return '';
+    } finally {
+      try {
+        await ctx?.close?.();
+      } catch {}
+    }
   };
 
   const handleLegacyBrowserDictation = () => {
@@ -784,8 +876,34 @@ export default function FuturaGeminiStudio({
 
       mediaRecorderRef.current = recorder;
       recordStartTimeRef.current = Date.now();
+      speechTranscriptRef.current = '';
       setVoiceRecordSeconds(0);
       setIsRecordingVoice(true);
+
+      // Respaldo paralelo con SpeechRecognition nativo del navegador cuando esté disponible
+      try {
+        const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (SpeechRecognition) {
+          const rec = new SpeechRecognition();
+          rec.lang = 'es-ES';
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.onresult = (event: any) => {
+            let full = '';
+            for (let i = 0; i < event.results.length; i++) {
+              const phrase = event.results[i]?.[0]?.transcript;
+              if (phrase) full += (full ? ' ' : '') + phrase.trim();
+            }
+            if (full.trim()) {
+              speechTranscriptRef.current = full.trim();
+            }
+          };
+          rec.onerror = () => {};
+          rec.onend = () => {};
+          speechRecognitionRef.current = rec;
+          rec.start();
+        }
+      } catch {}
 
       recordTimerRef.current = window.setInterval(() => {
         const secs = Math.floor((Date.now() - recordStartTimeRef.current) / 1000);
@@ -811,14 +929,18 @@ export default function FuturaGeminiStudio({
 
     const durationSec = Math.max(1, Math.round((Date.now() - recordStartTimeRef.current) / 1000));
     const mimeType = recorder.mimeType || 'audio/webm';
+    const capturedBrowserSpeech = speechTranscriptRef.current.trim();
+    stopSpeechRecognition();
 
     recorder.onstop = async () => {
       const blobs = [...voiceChunksRef.current];
       voiceChunksRef.current = [];
+      const finalBrowserSpeech = (speechTranscriptRef.current || capturedBrowserSpeech).trim();
+      speechTranscriptRef.current = '';
       stopRecordingMediaTracks();
 
       const audioBlob = new Blob(blobs, { type: mimeType });
-      if (audioBlob.size < 400) {
+      if (audioBlob.size < 400 && !finalBrowserSpeech) {
         triggerToast('La nota de voz fue muy corta. Intenta hablar al menos 1 segundo.');
         return;
       }
@@ -830,15 +952,23 @@ export default function FuturaGeminiStudio({
         reader.readAsDataURL(audioBlob);
       });
 
-      if (!audioDataUrl) {
+      if (!audioDataUrl && !finalBrowserSpeech) {
         triggerToast('No se pudo procesar el audio grabado.');
         return;
       }
 
       setIsTranscribingVoice(true);
       try {
-        const stt = await transcribeVoiceNoteClient(audioDataUrl, mimeType);
-        if (!stt.ok || !stt.transcript) {
+        const wavSttDataUrl = audioBlob.size >= 400 ? await encodeBlobToWavDataUrl(audioBlob) : '';
+        const sttPayload = wavSttDataUrl || audioDataUrl;
+        const sttMime = wavSttDataUrl ? 'audio/wav' : mimeType;
+
+        const stt = sttPayload
+          ? await transcribeVoiceNoteClient(sttPayload, sttMime)
+          : { ok: false, transcript: '', modelUsed: 'none' };
+
+        const resolvedTranscript = (stt.ok && stt.transcript ? stt.transcript : finalBrowserSpeech).trim();
+        if (!resolvedTranscript) {
           triggerToast('No pude entender el audio con claridad. Intenta hablar más cerca o escríbelo.');
           return;
         }
@@ -849,10 +979,10 @@ export default function FuturaGeminiStudio({
           }
         }
         setVoiceAutoEnabled(true);
-        await handleSendMessage(stt.transcript, undefined, {
+        await handleSendMessage(resolvedTranscript, undefined, audioDataUrl ? {
           audioUrl: audioDataUrl,
           durationSec,
-        });
+        } : undefined);
       } finally {
         setIsTranscribingVoice(false);
       }
@@ -1401,6 +1531,24 @@ export default function FuturaGeminiStudio({
   ]);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [slashFilterQuery, setSlashFilterQuery] = useState<string | null>(null);
+  const [previewCommandId, setPreviewCommandId] = useState<DesignCommandId>('infographic');
+  const [hoveredChipCmdId, setHoveredChipCmdId] = useState<DesignCommandId | null>(null);
+
+  const toggleDesignCommand = (id: DesignCommandId) => {
+    setSelectedDesignCommands((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+    setPreviewCommandId(id);
+  };
+
+  const handleTryCommandExample = (cmd: DesignCommandSpec, examplePrompt: string) => {
+    setSelectedDesignCommands((prev) => (prev.includes(cmd.id) ? prev : [...prev, cmd.id]));
+    setInputText(examplePrompt);
+    setIsCommandPaletteOpen(false);
+    setSlashFilterQuery(null);
+    setHoveredChipCmdId(null);
+    setTimeout(() => textareaRef.current?.focus(), 40);
+  };
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRenderingMedia, setIsRenderingMedia] = useState(false);
   const [isChatThinking, setIsChatThinking] = useState(false);
@@ -6058,7 +6206,7 @@ export default function FuturaGeminiStudio({
           {/* ───────────────────────────────────────────────────────────────── */}
           <div className="shrink-0 px-4 sm:px-8 lg:px-14 pt-3 pb-3.5 sm:pb-5 bg-gradient-to-t from-[#030408] via-[#030408]/95 to-transparent z-10">
             <div className="w-full max-w-5xl mx-auto space-y-2.5 relative">
-              {/* Slash (/) Command Autocomplete Popover */}
+              {/* Slash (/) Command Autocomplete Popover with Live Visual Demo */}
               <AnimatePresence>
                 {slashFilterQuery !== null && (() => {
                   const q = slashFilterQuery.toLowerCase();
@@ -6069,16 +6217,18 @@ export default function FuturaGeminiStudio({
                     c.descriptionEs.toLowerCase().includes(q)
                   ).slice(0, 8);
                   if (filtered.length === 0) return null;
+                  const activeSlashPreview =
+                    filtered.find((c) => c.id === previewCommandId) || filtered[0];
                   return (
                     <motion.div
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 8 }}
-                      className="rounded-2xl bg-[#0b0e19]/98 border border-cyan-500/35 shadow-2xl p-2 max-h-60 overflow-y-auto backdrop-blur-xl"
+                      className="rounded-2xl bg-[#0b0e19]/98 border border-cyan-500/35 shadow-2xl p-2.5 max-h-[65vh] overflow-y-auto backdrop-blur-xl space-y-2.5"
                     >
-                      <div className="px-2 py-1 flex items-center justify-between border-b border-white/10 mb-1">
+                      <div className="px-2 py-1 flex items-center justify-between border-b border-white/10">
                         <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-cyan-300">
-                          ⚡ Comandos del Diseñador Inteligente ({filtered.length})
+                          ⚡ Comandos del Diseñador Inteligente ({filtered.length}) · Pasa el ratón o toca para ver ejemplo
                         </span>
                         <button
                           type="button"
@@ -6088,108 +6238,174 @@ export default function FuturaGeminiStudio({
                           Esc cerrar
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-                        {filtered.map((cmd) => (
-                          <button
-                            key={cmd.id}
-                            type="button"
-                            onClick={() => {
-                              const replaced = inputText.replace(/(^|\s)\/[a-zA-Z0-9_-]*$/, `$1${cmd.slash} `);
-                              setInputText(replaced);
-                              setSelectedDesignCommands((prev) => prev.includes(cmd.id) ? prev : [...prev, cmd.id]);
-                              setSlashFilterQuery(null);
-                              textareaRef.current?.focus();
-                            }}
-                            className="flex items-start gap-2 p-2 rounded-xl hover:bg-cyan-500/15 text-left transition-colors cursor-pointer border border-transparent hover:border-cyan-500/30"
-                          >
-                            <span className="text-sm leading-none mt-0.5">{cmd.icon}</span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[11px] font-mono font-bold text-cyan-300">{cmd.slash}</span>
-                                <span className="text-[9px] font-mono text-slate-500">{cmd.categoryLabel}</span>
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
+                        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-1">
+                          {filtered.map((cmd) => (
+                            <button
+                              key={cmd.id}
+                              type="button"
+                              onMouseEnter={() => setPreviewCommandId(cmd.id)}
+                              onFocus={() => setPreviewCommandId(cmd.id)}
+                              onClick={() => {
+                                const replaced = inputText.replace(/(^|\s)\/[a-zA-Z0-9_-]*$/, `$1${cmd.slash} `);
+                                setInputText(replaced);
+                                setSelectedDesignCommands((prev) => prev.includes(cmd.id) ? prev : [...prev, cmd.id]);
+                                setPreviewCommandId(cmd.id);
+                                setSlashFilterQuery(null);
+                                textareaRef.current?.focus();
+                              }}
+                              className={cn(
+                                "flex items-start gap-2 p-2 rounded-xl text-left transition-colors cursor-pointer border",
+                                activeSlashPreview?.id === cmd.id
+                                  ? "bg-cyan-500/15 border-cyan-500/40"
+                                  : "border-transparent hover:bg-cyan-500/10 hover:border-cyan-500/25"
+                              )}
+                            >
+                              <span className="text-sm leading-none mt-0.5">{cmd.icon}</span>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[11px] font-mono font-bold text-cyan-300">{cmd.slash}</span>
+                                  <span className="text-[9px] font-mono text-slate-500">{cmd.categoryLabel}</span>
+                                </div>
+                                <p className="text-[10.5px] text-slate-300 truncate">{cmd.descriptionEs}</p>
                               </div>
-                              <p className="text-[10.5px] text-slate-300 truncate">{cmd.descriptionEs}</p>
-                            </div>
-                          </button>
-                        ))}
+                            </button>
+                          ))}
+                        </div>
+                        {activeSlashPreview && (
+                          <div className="lg:col-span-5">
+                            <CommandVisualPreview
+                              compact
+                              command={activeSlashPreview}
+                              activeCommands={selectedDesignCommands}
+                              onToggleCommand={toggleDesignCommand}
+                              onTryExample={handleTryCommandExample}
+                            />
+                          </div>
+                        )}
                       </div>
                     </motion.div>
                   );
                 })()}
               </AnimatePresence>
 
-              {/* Expandable 24-Command Selector Drawer */}
+              {/* Floating Preview Mini-Window when hovering an active chip */}
               <AnimatePresence>
-                {isCommandPaletteOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 10 }}
-                    className="rounded-2xl bg-[#0b0e19]/98 border border-white/15 shadow-2xl p-3 max-h-72 overflow-y-auto backdrop-blur-xl space-y-2.5 text-left"
-                  >
-                    <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                      <div>
-                        <span className="text-[10.5px] font-mono font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>Diseñador Inteligente · 24 Comandos Activos</span>
-                        </span>
-                        <span className="text-[9.5px] text-slate-400 block">
-                          Activa o combina formatos, temporadas y reglas Anti-IA antes de generar.
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsCommandPaletteOpen(false)}
-                        className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
+                {hoveredChipCmdId && !isCommandPaletteOpen && slashFilterQuery === null && (() => {
+                  const chipSpec = getDesignCommandSpec(hoveredChipCmdId);
+                  if (!chipSpec) return null;
+                  return (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 6 }}
+                      onMouseEnter={() => setHoveredChipCmdId(hoveredChipCmdId)}
+                      onMouseLeave={() => setHoveredChipCmdId(null)}
+                      className="max-w-xl"
+                    >
+                      <CommandVisualPreview
+                        compact
+                        command={chipSpec}
+                        activeCommands={selectedDesignCommands}
+                        onToggleCommand={toggleDesignCommand}
+                        onTryExample={handleTryCommandExample}
+                        onClose={() => setHoveredChipCmdId(null)}
+                      />
+                    </motion.div>
+                  );
+                })()}
+              </AnimatePresence>
 
-                    {(['layout', 'season', 'quality'] as const).map((catKey) => {
-                      const catItems = DESIGN_COMMANDS.filter((c) => c.category === catKey);
-                      const catTitle =
-                        catKey === 'layout'
-                          ? '📊 Formatos & Estructura'
-                          : catKey === 'season'
-                            ? '🎄 Fechas & Temporadas'
-                            : '🛡️ Calidad Anti-IA & Marca';
-                      return (
-                        <div key={catKey} className="space-y-1.5">
-                          <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-400 block">
-                            {catTitle}
+              {/* Expandable 24-Command Showcase & Selector Drawer */}
+              <AnimatePresence>
+                {isCommandPaletteOpen && (() => {
+                  const drawerPreviewCmd = getDesignCommandSpec(previewCommandId) || DESIGN_COMMANDS[0];
+                  return (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 10 }}
+                      className="rounded-2xl bg-[#0b0e19]/98 border border-white/15 shadow-2xl p-3 sm:p-4 max-h-[70vh] overflow-y-auto backdrop-blur-xl space-y-3 text-left"
+                    >
+                      <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                        <div>
+                          <span className="text-[10.5px] font-mono font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                            <span>Diseñador Inteligente · Galería Viva de 24 Comandos</span>
                           </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {catItems.map((cmd) => {
-                              const active = selectedDesignCommands.includes(cmd.id);
-                              return (
-                                <button
-                                  key={cmd.id}
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedDesignCommands((prev) =>
-                                      prev.includes(cmd.id) ? prev.filter((id) => id !== cmd.id) : [...prev, cmd.id]
-                                    );
-                                  }}
-                                  title={cmd.descriptionEs}
-                                  className={cn(
-                                    "px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold flex items-center gap-1 border transition-all cursor-pointer",
-                                    active
-                                      ? "bg-cyan-500/20 text-cyan-200 border-cyan-400/60 shadow-sm shadow-cyan-500/15"
-                                      : "bg-white/[0.03] text-slate-300 border-white/10 hover:bg-white/10 hover:text-white"
-                                  )}
-                                >
-                                  <span>{cmd.icon}</span>
-                                  <span>{cmd.slash}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
+                          <span className="text-[9.5px] text-slate-400 block">
+                            Pasa el ratón o toca cualquier comando para ver una muestra real antes de generar.
+                          </span>
                         </div>
-                      );
-                    })}
-                  </motion.div>
-                )}
+                        <button
+                          type="button"
+                          onClick={() => setIsCommandPaletteOpen(false)}
+                          className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+                        {/* Live Ideogram Showcase Window (top on mobile, sticky right on desktop) */}
+                        <div className="lg:col-span-5 lg:order-2">
+                          <CommandVisualPreview
+                            command={drawerPreviewCmd}
+                            activeCommands={selectedDesignCommands}
+                            onToggleCommand={toggleDesignCommand}
+                            onTryExample={handleTryCommandExample}
+                          />
+                        </div>
+
+                        {/* 24 Command Pills */}
+                        <div className="lg:col-span-7 lg:order-1 space-y-2.5">
+                          {(['layout', 'season', 'quality'] as const).map((catKey) => {
+                            const catItems = DESIGN_COMMANDS.filter((c) => c.category === catKey);
+                            const catTitle =
+                              catKey === 'layout'
+                                ? '📊 Formatos & Estructura'
+                                : catKey === 'season'
+                                  ? '🎄 Fechas & Temporadas'
+                                  : '🛡️ Calidad Anti-IA & Marca';
+                            return (
+                              <div key={catKey} className="space-y-1.5">
+                                <span className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-400 block">
+                                  {catTitle}
+                                </span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {catItems.map((cmd) => {
+                                    const active = selectedDesignCommands.includes(cmd.id);
+                                    const inspecting = drawerPreviewCmd.id === cmd.id;
+                                    return (
+                                      <button
+                                        key={cmd.id}
+                                        type="button"
+                                        onMouseEnter={() => setPreviewCommandId(cmd.id)}
+                                        onFocus={() => setPreviewCommandId(cmd.id)}
+                                        onClick={() => toggleDesignCommand(cmd.id)}
+                                        title={cmd.descriptionEs}
+                                        className={cn(
+                                          "px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold flex items-center gap-1 border transition-all cursor-pointer",
+                                          active
+                                            ? "bg-cyan-500/20 text-cyan-200 border-cyan-400/60 shadow-sm shadow-cyan-500/15"
+                                            : "bg-white/[0.03] text-slate-300 border-white/10 hover:bg-white/10 hover:text-white",
+                                          inspecting && "ring-1 ring-cyan-300/70"
+                                        )}
+                                      >
+                                        <span>{cmd.icon}</span>
+                                        <span>{cmd.slash}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </motion.div>
+                  );
+                })()}
               </AnimatePresence>
 
               {/* Compact Active Command Chips Row */}
@@ -6203,18 +6419,24 @@ export default function FuturaGeminiStudio({
                       ? "bg-cyan-500 text-black border-cyan-400"
                       : "bg-white/5 hover:bg-white/10 text-cyan-300 border-cyan-500/30"
                   )}
-                  title="Abrir los 24 comandos del Diseñador Inteligente"
+                  title="Abrir los 24 comandos y sus demostraciones visuales"
                 >
                   <Sparkles className="w-3 h-3" />
                   <span>Comandos (24)</span>
+                  <Eye className="w-3 h-3 opacity-80" />
                 </button>
                 {selectedDesignCommands.map((id) => (
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setSelectedDesignCommands((prev) => prev.filter((x) => x !== id))}
+                    onMouseEnter={() => setHoveredChipCmdId(id)}
+                    onMouseLeave={() => setHoveredChipCmdId((prev) => (prev === id ? null : prev))}
+                    onClick={() => {
+                      setSelectedDesignCommands((prev) => prev.filter((x) => x !== id));
+                      if (hoveredChipCmdId === id) setHoveredChipCmdId(null);
+                    }}
                     className="px-2 py-0.5 rounded-full bg-cyan-500/12 border border-cyan-500/30 text-cyan-300 text-[9.5px] font-mono flex items-center gap-1 hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/30 transition-colors cursor-pointer"
-                    title="Clic para desactivar este comando"
+                    title="Pasa el ratón para ver ejemplo · Clic para quitar"
                   >
                     <span>/{id}</span>
                     <X className="w-2.5 h-2.5" />
