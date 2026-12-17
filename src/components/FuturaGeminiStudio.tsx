@@ -6256,24 +6256,32 @@ export default function FuturaGeminiStudio({
                   accept="image/png,image/jpeg,image/jpg,image/webp"
                   className="hidden"
                 />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white flex items-center justify-center transition-all cursor-pointer shrink-0 hover:scale-105 active:scale-95 shadow-sm"
-                  title="Adjuntar foto de tu producto, boceto o logo (+)"
-                >
-                  <Plus className="w-5 h-5 text-cyan-400" />
-                </button>
+                {!isRecordingVoice && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white flex items-center justify-center transition-all cursor-pointer shrink-0 hover:scale-105 active:scale-95 shadow-sm"
+                    title="Adjuntar foto de tu producto, boceto o logo (+)"
+                  >
+                    <Plus className="w-5 h-5 text-cyan-400" />
+                  </button>
+                )}
 
                 {/* Voice Recording Bar OR Textarea */}
                 {isRecordingVoice ? (
-                  <div className="flex-1 flex items-center justify-between gap-2 px-2 py-1">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping shrink-0" />
+                  <div className="flex-1 min-w-0 flex items-center justify-between gap-2 px-1.5 sm:px-2 py-0.5">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="relative flex h-2.5 w-2.5 shrink-0">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
+                      </span>
                       <span className="text-xs sm:text-sm font-mono font-bold text-rose-300 tabular-nums shrink-0">
                         0:{voiceRecordSeconds.toString().padStart(2, '0')}
                       </span>
-                      <span className="text-xs font-sans text-slate-300 truncate">
+                      <span className="text-xs font-sans text-slate-300 truncate sm:hidden">
+                        Grabando...
+                      </span>
+                      <span className="text-xs font-sans text-slate-300 truncate hidden sm:inline">
                         Grabando nota de voz (máx 45s)...
                       </span>
                     </div>
@@ -6281,17 +6289,23 @@ export default function FuturaGeminiStudio({
                       <button
                         type="button"
                         onClick={handleCancelVoiceRecording}
-                        className="px-2.5 py-1.5 rounded-full bg-white/5 hover:bg-rose-500/20 border border-white/10 text-slate-300 hover:text-rose-200 text-[11px] font-mono font-bold cursor-pointer transition-colors"
+                        aria-label="Cancelar grabación"
+                        title="Cancelar nota de voz"
+                        className="w-9 h-9 sm:w-auto sm:px-3 sm:py-1.5 rounded-full bg-white/10 hover:bg-rose-500/25 border border-white/15 text-slate-200 hover:text-rose-200 flex items-center justify-center gap-1 cursor-pointer transition-colors shrink-0"
                       >
-                        Cancelar
+                        <X className="w-4 h-4 shrink-0" />
+                        <span className="hidden sm:inline text-[11px] font-mono font-bold">Cancelar</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleStopAndSendVoiceNote}
-                        className="px-3 py-1.5 rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-110 text-black text-[11px] font-mono font-black flex items-center gap-1 cursor-pointer transition-all shadow-md"
+                        aria-label="Enviar nota de voz"
+                        title="Enviar nota de voz a FUTURA"
+                        className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-110 text-black text-xs font-mono font-black flex items-center gap-1.5 cursor-pointer transition-all shadow-lg shadow-cyan-500/30 active:scale-95 shrink-0 whitespace-nowrap"
                       >
-                        <Square className="w-3 h-3 fill-current" />
-                        <span>Enviar Voz</span>
+                        <Send className="w-3.5 h-3.5 shrink-0" />
+                        <span className="sm:hidden">Enviar</span>
+                        <span className="hidden sm:inline">Enviar Voz</span>
                       </button>
                     </div>
                   </div>
