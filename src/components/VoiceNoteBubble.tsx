@@ -94,13 +94,18 @@ export const VoiceNoteBubble: React.FC<VoiceNoteBubbleProps> = ({
     window.speechSynthesis.cancel();
 
     const utterance = new SpeechSynthesisUtterance(spokenText);
-    utterance.lang = 'es-ES';
-    utterance.rate = playbackRate === 1.5 ? 1.28 : 1.04;
-    utterance.pitch = 1.04;
+    utterance.lang = 'es-419';
+    utterance.rate = playbackRate === 1.5 ? 1.24 : 0.98;
+    utterance.pitch = 1.08;
 
     const voices = window.speechSynthesis.getVoices();
+    const isMaleVoice = (name: string) =>
+      /\b(pablo|raul|raúl|jorge|diego|alvaro|álvaro|mateo|carlos|andres|andrés|pedro|enrique|tomas|tomás|alonso|emilio|male|hombre)\b/i.test(name);
+    const spanishVoices = voices.filter((v) => /^es/i.test(v.lang) && !isMaleVoice(v.name));
     const preferred =
-      voices.find((v) => /es[-_]/i.test(v.lang) && /(google|natural|helena|sabina|paulina|monica|laura)/i.test(v.name)) ||
+      spanishVoices.find((v) => /(paola|salome|salomé|dalia|camila|valeria|sabina|paulina|helena|elena|monica|mónica|laura|sofia|sofía|carmen|elvira|ximena|catalina|female|mujer)/i.test(v.name)) ||
+      spanishVoices.find((v) => /es[-_](419|ve|co|mx|us)/i.test(v.lang)) ||
+      spanishVoices[0] ||
       voices.find((v) => /^es/i.test(v.lang));
     if (preferred) utterance.voice = preferred;
 

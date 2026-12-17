@@ -3,7 +3,7 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const DEFAULT_TTS_VOICE = "Kore";
+const DEFAULT_TTS_VOICE = "Aoede";
 
 function resolveGeminiKey(customKey?: string): string {
   const cleanedCustom = (customKey || "").trim().replace(/^["']|["']$/g, "");
@@ -11,6 +11,79 @@ function resolveGeminiKey(customKey?: string): string {
     return cleanedCustom;
   }
   return (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "");
+}
+
+function splitTextForTtsChunks(text: string, maxLen = 175): string[] {
+  const rawSentences = text.match(/[^.!?;\n]+[.!?;]?/g) || [text];
+  const chunks: string[] = [];
+
+  for (const piece of rawSentences.map((s) => s.trim()).filter(Boolean)) {
+    if (piece.length <= maxLen) {
+      const last = chunks[chunks.length - 1];
+      if (last && last.length + 1 + piece.length <= maxLen) {
+        chunks[chunks.length - 1] = `${last} ${piece}`;
+      } else {
+        chunks.push(piece);
+      }
+      continue;
+    }
+
+    const words = piece.split(/\s+/);
+    let current = "";
+    for (const w of words) {
+      if (!current) {
+        current = w;
+      } else if (current.length + 1 + w.length <= maxLen) {
+        current += ` ${w}`;
+      } else {
+        chunks.push(current);
+        current = w;
+      }
+    }
+    if (current) chunks.push(current);
+  }
+
+  return chunks.slice(0, 6);
+}
+
+async function synthesizeFemaleEs419Mp3(spokenText: string): Promise<{ ok: boolean; audioBase64?: string; mimeType?: string }> {
+  const chunks = splitTextForTtsChunks(spokenText, 175);
+  if (chunks.length === 0) return { ok: false };
+
+  try {
+    const buffers: Buffer[] = [];
+    for (const chunk of chunks) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=es-419&client=tw-ob&q=${encodeURIComponent(chunk)}`;
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          Referer: "https://translate.google.com/",
+        },
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) {
+        return { ok: false };
+      }
+      const arr = await res.arrayBuffer();
+      if (arr.byteLength < 100) {
+        return { ok: false };
+      }
+      buffers.push(Buffer.from(arr));
+    }
+
+    const merged = Buffer.concat(buffers);
+    if (merged.length < 150) return { ok: false };
+    return {
+      ok: true,
+      audioBase64: merged.toString("base64"),
+      mimeType: "audio/mpeg",
+    };
+  } catch {
+    return { ok: false };
+  }
 }
 
 function isUsableGeminiDevKey(key: string): boolean {
@@ -264,73 +337,77 @@ export async function synthesizeFuturaSpeech(params: {
     return { ok: false, spokenText: "", fallback: "browser_tts", error: "EMPTY_TEXT" };
   }
 
-  const apiKey = resolveGeminiKey(params.customKey);
-  if (!isUsableGeminiDevKey(apiKey)) {
-    return {
-      ok: false,
-      spokenText,
-      fallback: "browser_tts",
-      error: apiKey ? "GEMINI_TTS_KEY_UNSUPPORTED" : "MISSING_GEMINI_API_KEY",
-    };
-  }
-
   const voice = params.voiceName || DEFAULT_TTS_VOICE;
   const style =
     params.style ||
-    "warm, persuasive, clear executive creative director speaking natural Latin American Spanish at an engaging pace";
+    "soft, warm, feminine corporate creative director speaking smooth Latin American Spanish";
 
-  try {
-    const client = new GoogleGenAI({
-      apiKey,
-      httpOptions: { apiVersion: "v1beta" },
-    });
+  const apiKey = resolveGeminiKey(params.customKey);
+  if (isUsableGeminiDevKey(apiKey)) {
+    try {
+      const client = new GoogleGenAI({
+        apiKey,
+        httpOptions: { apiVersion: "v1beta" },
+      });
 
-    const interaction: any = await client.interactions.create({
-      model: "gemini-3.8-flash-tts",
-      input: [
-        {
-          type: "user_input",
-          content: [
-            {
-              type: "text",
-              text: spokenText,
-              annotations: [
-                {
-                  type: "speech_metadata",
-                  style,
-                },
-              ],
-            },
-          ],
+      const interaction: any = await client.interactions.create({
+        model: "gemini-3.8-flash-tts",
+        input: [
+          {
+            type: "user_input",
+            content: [
+              {
+                type: "text",
+                text: spokenText,
+                annotations: [
+                  {
+                    type: "speech_metadata",
+                    style,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        response_format: { type: "audio" },
+        generation_config: {
+          speech_config: [{ voice }],
         },
-      ],
-      response_format: { type: "audio" },
-      generation_config: {
-        speech_config: [{ voice }],
-      },
-      store: false,
-    } as any);
+        store: false,
+      } as any);
 
-    const audioBase64 = interaction?.output_audio?.data;
-    const mimeType = interaction?.output_audio?.mime_type || "audio/wav";
-    if (audioBase64 && typeof audioBase64 === "string") {
-      return {
-        ok: true,
-        audioBase64,
-        mimeType,
-        spokenText,
-        modelUsed: "gemini-3.8-flash-tts",
-      };
+      const audioBase64 = interaction?.output_audio?.data;
+      const mimeType = interaction?.output_audio?.mime_type || "audio/wav";
+      if (audioBase64 && typeof audioBase64 === "string") {
+        return {
+          ok: true,
+          audioBase64,
+          mimeType,
+          spokenText,
+          modelUsed: "gemini-3.8-flash-tts",
+        };
+      }
+    } catch (err: any) {
+      console.warn("[VOICE TTS] gemini-3.8-flash-tts fallback -> female es-419:", err?.message || err);
     }
+  }
 
-    return { ok: false, spokenText, fallback: "browser_tts", error: "NO_AUDIO_OUTPUT" };
-  } catch (err: any) {
-    console.warn("[VOICE TTS] gemini-3.8-flash-tts fallback -> browser_tts:", err?.message || err);
+  // Respaldo principal con voz femenina suave latinoamericana en MP3 real
+  const mp3Res = await synthesizeFemaleEs419Mp3(spokenText);
+  if (mp3Res.ok && mp3Res.audioBase64) {
     return {
-      ok: false,
+      ok: true,
+      audioBase64: mp3Res.audioBase64,
+      mimeType: mp3Res.mimeType || "audio/mpeg",
       spokenText,
-      fallback: "browser_tts",
-      error: err?.message || "TTS_UNAVAILABLE",
+      modelUsed: "futura-female-es419",
     };
   }
+
+  return {
+    ok: false,
+    spokenText,
+    fallback: "browser_tts",
+    error: "TTS_UNAVAILABLE",
+  };
 }

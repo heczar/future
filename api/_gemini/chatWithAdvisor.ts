@@ -1056,20 +1056,29 @@ export default async function handler(req: any, res: any) {
       // Si el cliente está indicando su nombre de marca (ej: "dorifrito"), respondiendo preguntas o explorando ideas:
       // ¡PROHIBIDO FORZAR isFullyUnderstood O SOBREESCRIBIR LAS PREGUNTAS EDITORIALES DE LA IA!
       const isExplicitGenerationPrompt = /\b(?:generar|crear|diseñar|diseñame|hazlos|procede|adelante|dale|muéstrame|ver mis logos|ver logos|renderizar|arrancar|procedemos|sí|de acuerdo|me gusta la idea)\b/i.test(message || '');
-      const isAskingQuestions = /\b(?:\?|cómo|cuál|qué|prefieres|te gustaría|exploramos|símbolo|mascota|estilo|vibra|colores|opciones|indícame|facilítame)\b/i.test(parsed.replyText);
+      const isAskingQuestions = /\b(?:\?|cómo|cuál|qué|prefieres|te gustaría|exploramos|símbolo|mascota|estilo|vibra|colores|opciones|indícame|facilítame|adjunta)\b/i.test(parsed.replyText);
 
-      // Si faltan datos reales críticos para comandos estructurados (/pricecard, /sizechart, /anniversary, /blackfriday), no activar generación prematura
+      // Si faltan datos reales críticos para comandos estructurados (/pricecard, /sizechart, /anniversary, /blackfriday)
+      // o el usuario solo seleccionó una referencia / comando sin indicar aún su marca, logo o producto personalizado, NO soltar el diseño de una vez.
+      const cleanWordsWithoutSlashes = String(message || '').replace(/\/[a-zA-Z0-9_-]+/g, '').trim().split(/\s+/).filter(Boolean).length;
+      const hasRealBrandOrRef = Boolean(
+        (parsed.brandName && !/^(nueva marca|mi marca|sin nombre|nombre_real_extraido)( \d+)?$/i.test(String(parsed.brandName).trim())) ||
+        effectiveContextBrand ||
+        referenceImage
+      );
+      const isIncompleteCommandRef =
+        designPlan.allCommands.length > 0 &&
+        (!hasRealBrandOrRef || cleanWordsWithoutSlashes < 4);
       const hasMissingFactsForCommand = designPlan.missingRealData.length > 0 && isAskingQuestions;
 
-      if (!isExplicitGenerationPrompt || isAskingQuestions || hasMissingFactsForCommand) {
+      if (!isExplicitGenerationPrompt || isAskingQuestions || hasMissingFactsForCommand || isIncompleteCommandRef) {
         parsed.isFullyUnderstood = false;
         parsed.triggerGeneration = 'none';
         if (!Array.isArray(parsed.quickReplies)) {
           parsed.quickReplies = [];
         }
       } else {
-        const hasRealBrand = parsed.brandName && !/^(nueva marca|mi marca|sin nombre|nombre_real_extraido)( \d+)?$/i.test(String(parsed.brandName).trim());
-        if (hasRealBrand && isExplicitGenerationPrompt) {
+        if (hasRealBrandOrRef && isExplicitGenerationPrompt) {
           parsed.isFullyUnderstood = true;
           parsed.triggerGeneration = effectiveTargetType === 'copys' ? (generationType === 'copys' ? 'logos' : generationType) : effectiveTargetType;
           parsed.quickReplies = [];

@@ -1541,13 +1541,48 @@ export default function FuturaGeminiStudio({
     setPreviewCommandId(id);
   };
 
-  const handleTryCommandExample = (cmd: DesignCommandSpec, examplePrompt: string) => {
+  const handleTryCommandExample = (cmd: DesignCommandSpec, _hintText?: string) => {
     setSelectedDesignCommands((prev) => (prev.includes(cmd.id) ? prev : [...prev, cmd.id]));
-    setInputText(examplePrompt);
+    setPreviewCommandId(cmd.id);
     setIsCommandPaletteOpen(false);
     setSlashFilterQuery(null);
     setHoveredChipCmdId(null);
-    setTimeout(() => textareaRef.current?.focus(), 40);
+
+    const existingBrand =
+      (pendingBrandName && !isPlaceholderBrand(pendingBrandName) ? pendingBrandName : '') ||
+      (activeBrand?.name && !isPlaceholderBrand(activeBrand.name) ? activeBrand.name : '') ||
+      (brandRequirements.brandName && !isPlaceholderBrand(brandRequirements.brandName) ? brandRequirements.brandName : '');
+
+    const hasVaultLogo = Boolean(activeBrand?.logos && activeBrand.logos.length > 0);
+    const refMsgId = `asst_ref_${Date.now()}`;
+    const refImageUrl = `/images/commands/${cmd.id}.jpg`;
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const promptText = existingBrand
+      ? `Elegiste la referencia **${cmd.slash} (${cmd.titleEs})**.\n\nAntes de generar el arte, dime para personalizarlo al 100%:\n1. ¿Lo trabajamos con tu marca **${existingBrand}**${hasVaultLogo ? ' usando tu logotipo oficial guardado' : ' (puedes adjuntar tu logo o foto con el botón +)'} o prefieres una marca nueva?\n2. ¿Qué producto, servicio, precio o mensaje exacto quieres que aparezca dentro de esta referencia?`
+      : `Excelente elección con la referencia **${cmd.slash} (${cmd.titleEs})**.\n\nPara adaptarla exactamente a tu negocio y **no soltar un diseño genérico**, indícamelo antes de producir:\n1. ¿Cuál es el nombre de tu **marca** (o adjunta tu **logotipo personalizado** con el botón **+**)?\n2. ¿Qué producto, oferta, precio o texto puntual deseas colocar en este diseño?`;
+
+    const refMessage: StudioMessage = {
+      id: refMsgId,
+      role: 'assistant',
+      text: cleanFuturaText(promptText),
+      timestamp: nowTime,
+      attachedImage: refImageUrl,
+      quickReplies: [
+        { label: '📎 Subir mi Logo / Foto', actionPrompt: '__UPLOAD_LOGO__' },
+        ...(existingBrand
+          ? [{ label: `✅ Personalizar para ${existingBrand}`, actionPrompt: '__FOCUS_COMPOSER__' }]
+          : [{ label: '✍️ Indicar mi marca y producto', actionPrompt: '__FOCUS_COMPOSER__' }]),
+      ],
+    };
+
+    setMessages((prev) => {
+      const next = [...prev, refMessage];
+      saveCurrentSession(next, existingBrand || 'Nueva referencia');
+      return next;
+    });
+    setInputText('');
+    setTimeout(() => textareaRef.current?.focus(), 60);
   };
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRenderingMedia, setIsRenderingMedia] = useState(false);
@@ -3440,6 +3475,12 @@ export default function FuturaGeminiStudio({
       return;
     }
 
+    // Interceptar enfoque directo al compositor para describir marca/producto
+    if (text === '__FOCUS_COMPOSER__') {
+      setTimeout(() => textareaRef.current?.focus(), 40);
+      return;
+    }
+
     // Interceptar consultas directas sobre recarga de créditos y pagos
     const lowerRaw = text.toLowerCase();
     const isRechargeQuery = /\b(?:recargar|recarga|comprar|adquirir|paquete|saldo)\s+(?:de\s+)?(?:cr[ée]ditos?|tokens?)|(?:c[oó]mo|d[oó]nde)\s+(?:pago|pagar|recargo|recargar)|(?:datos|coordenadas)\s+de\s+pago|pago\s+m[oó]vil|binance\s+pay\b/i.test(lowerRaw);
@@ -4362,7 +4403,18 @@ export default function FuturaGeminiStudio({
         (isExplicitGenerationCmd && hasConfirmedBrand ? (briefingTarget !== 'logos' ? briefingTarget : detectedTargetFromContext) : null) ||
         (isHallucinatedGeneration && hasConfirmedBrand ? detectedTargetFromContext : null));
 
-      if (!isAdvisoryOrStrategyQuery && effectiveTriggerType && (isExplicitGenerationCmd || isUserAffirmation || isHallucinatedGeneration || serverTriggerType)) {
+      const hasBrandOrLogoReady = hasConfirmedBrand || Boolean(currentAttachment) || hasApprovedLogo;
+      const isShortReferenceOnly =
+        inlineCmdInfo.explicitCommands.length > 0 &&
+        text.replace(/\/[a-zA-Z0-9_-]+/g, '').trim().split(/\s+/).filter(Boolean).length < 4 &&
+        !wasAwaitingConfirmation;
+
+      const mustAskCustomizationFirst =
+        (effectiveTriggerType === 'flyers' || effectiveTriggerType === 'products') &&
+        (!hasBrandOrLogoReady || isShortReferenceOnly) &&
+        !wasAwaitingConfirmation;
+
+      if (!isAdvisoryOrStrategyQuery && !mustAskCustomizationFirst && effectiveTriggerType && (isExplicitGenerationCmd || isUserAffirmation || isHallucinatedGeneration || serverTriggerType)) {
         setBriefingTarget(effectiveTriggerType);
         const rawBrand = detectedName || effectiveBrandName || declaredBrandName || brandRequirements.brandName || activeBrand?.name || '';
         const finalBrand = (rawBrand && rawBrand.trim().length >= 2 && !isPlaceholderBrand(rawBrand)) ? rawBrand.trim() : (effectiveBrandName || 'tu marca');
@@ -5105,12 +5157,12 @@ export default function FuturaGeminiStudio({
                   <button
                     type="button"
                     onClick={() => {
-                      setInputText('/infographic /brandcolors /lesstext ');
                       setSelectedDesignCommands(['infographic', 'brandcolors', 'lesstext', 'nofakelabel', 'fixspelling', 'realshadow']);
-                      textareaRef.current?.focus();
+                      const spec = getDesignCommandSpec('infographic');
+                      if (spec) handleTryCommandExample(spec);
                     }}
                     className="px-4 py-2 sm:py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-emerald-500/50 text-slate-200 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
-                    title="Prepara una infografía limpia con los datos reales de tu producto"
+                    title="Prepara una infografía limpia personalizada para tu marca y producto"
                   >
                     <span className="text-emerald-400 text-sm">📊</span>
                     <span>Infografía (/infographic)</span>
@@ -5119,12 +5171,12 @@ export default function FuturaGeminiStudio({
                   <button
                     type="button"
                     onClick={() => {
-                      setInputText('/pricecard /lesstext /nofakelabel ');
                       setSelectedDesignCommands(['pricecard', 'lesstext', 'nofakelabel', 'fixspelling', 'realshadow']);
-                      textareaRef.current?.focus();
+                      const spec = getDesignCommandSpec('pricecard');
+                      if (spec) handleTryCommandExample(spec);
                     }}
                     className="px-4 py-2 sm:py-2.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-amber-500/50 text-slate-200 hover:text-white font-sans text-xs sm:text-sm font-medium transition-all shadow-sm flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-95"
-                    title="Tarjeta de precio clara y sin ruido"
+                    title="Tarjeta de precio clara adaptada a tu marca"
                   >
                     <span className="text-amber-400 text-sm">🏷️</span>
                     <span>Precio (/pricecard)</span>
@@ -5200,19 +5252,20 @@ export default function FuturaGeminiStudio({
                       <span className="tabular-nums text-slate-500">{msg.timestamp}</span>
                     </div>
 
-                    {/* Attached Photo Preview */}
+                    {/* Attached Photo / Visual Reference Preview */}
                     {msg.attachedImage && (
-                      <div className={cn("relative inline-block rounded-2xl overflow-hidden border border-white/15 shadow-xl group", isUser ? "ml-auto" : "mr-auto")}>
+                      <div className={cn("relative inline-block rounded-2xl overflow-hidden border border-white/15 bg-[#050811] p-1 shadow-xl group", isUser ? "ml-auto" : "mr-auto")}>
                         <img 
                           src={msg.attachedImage} 
                           alt="Referencia de diseño" 
-                          className="max-w-[280px] max-h-[240px] object-cover rounded-2xl group-hover:scale-105 transition-transform" 
+                          className="max-w-[205px] sm:max-w-[235px] max-h-[290px] w-auto h-auto object-contain rounded-xl group-hover:scale-[1.02] transition-transform" 
                         />
                         <button
-                          onClick={() => setZoomImage({ url: msg.attachedImage!, title: 'Imagen de Referencia', type: 'image' })}
-                          className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white font-mono text-[10px] font-bold gap-1"
+                          type="button"
+                          onClick={() => setZoomImage({ url: msg.attachedImage!, title: 'Referencia de Diseño', type: 'image' })}
+                          className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white font-mono text-[10px] font-bold gap-1 cursor-pointer"
                         >
-                          <Maximize2 className="w-3.5 h-3.5" /> Ver en grande
+                          <Maximize2 className="w-3.5 h-3.5" /> Ampliar referencia
                         </button>
                       </div>
                     )}
@@ -6280,6 +6333,7 @@ export default function FuturaGeminiStudio({
                               activeCommands={selectedDesignCommands}
                               onToggleCommand={toggleDesignCommand}
                               onTryExample={handleTryCommandExample}
+                              onZoomImage={(url, title) => setZoomImage({ url, title, type: 'image' })}
                             />
                           </div>
                         )}
@@ -6309,6 +6363,7 @@ export default function FuturaGeminiStudio({
                         activeCommands={selectedDesignCommands}
                         onToggleCommand={toggleDesignCommand}
                         onTryExample={handleTryCommandExample}
+                        onZoomImage={(url, title) => setZoomImage({ url, title, type: 'image' })}
                         onClose={() => setHoveredChipCmdId(null)}
                       />
                     </motion.div>
@@ -6325,7 +6380,7 @@ export default function FuturaGeminiStudio({
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 10 }}
-                      className="rounded-2xl bg-[#0b0e19]/98 border border-white/15 shadow-2xl p-3 sm:p-4 max-h-[70vh] overflow-y-auto backdrop-blur-xl space-y-3 text-left"
+                      className="rounded-2xl bg-[#0b0e19]/98 border border-white/15 shadow-2xl p-3 sm:p-4 max-h-[76vh] overflow-y-auto backdrop-blur-xl space-y-3 text-left"
                     >
                       <div className="flex items-center justify-between border-b border-white/10 pb-2">
                         <div>
@@ -6334,7 +6389,7 @@ export default function FuturaGeminiStudio({
                             <span>Diseñador Inteligente · Galería Viva de 24 Comandos</span>
                           </span>
                           <span className="text-[9.5px] text-slate-400 block">
-                            Pasa el ratón o toca cualquier comando para ver una muestra real antes de generar.
+                            Pasa el ratón o toca cualquier comando para ver su referencia y adaptarla a tu marca.
                           </span>
                         </div>
                         <button
@@ -6348,17 +6403,18 @@ export default function FuturaGeminiStudio({
 
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
                         {/* Live Ideogram Showcase Window (top on mobile, sticky right on desktop) */}
-                        <div className="lg:col-span-5 lg:order-2">
+                        <div className="lg:col-span-6 lg:order-2">
                           <CommandVisualPreview
                             command={drawerPreviewCmd}
                             activeCommands={selectedDesignCommands}
                             onToggleCommand={toggleDesignCommand}
                             onTryExample={handleTryCommandExample}
+                            onZoomImage={(url, title) => setZoomImage({ url, title, type: 'image' })}
                           />
                         </div>
 
                         {/* 24 Command Pills */}
-                        <div className="lg:col-span-7 lg:order-1 space-y-2.5">
+                        <div className="lg:col-span-6 lg:order-1 space-y-2.5">
                           {(['layout', 'season', 'quality'] as const).map((catKey) => {
                             const catItems = DESIGN_COMMANDS.filter((c) => c.category === catKey);
                             const catTitle =
