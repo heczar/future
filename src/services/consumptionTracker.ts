@@ -11,6 +11,10 @@ export interface ApiConsumption {
   dailyConsultsLimit: number;
   monthlyConsultsUsed?: number;
   monthlyConsultsLimit?: number;
+  dailyVoiceUsed?: number;
+  dailyVoiceLimit?: number;
+  monthlyVoiceUsed?: number;
+  monthlyVoiceLimit?: number;
   monthlyTokensUsed: number;
   monthlyTokensLimit: number;
   monthlyImagesUsed: number;
@@ -37,29 +41,37 @@ export function daysUntilInauguration(): number {
   return diff > 0 ? Math.ceil(diff / (1000 * 60 * 60 * 24)) : 0;
 }
 
-// ─── Límites oficiales con Administración Responsable de Asesorías ───
+// ─── Límites oficiales con Administración Responsable de Asesorías y Notas de Voz ───
 const POST_LAUNCH_LIMITS = {
   free: {
-    dailyConsultsLimit: 5,            // 5 asesorías estratégicas diarias en Demo
-    monthlyConsultsLimit: 15,         // 15 asesorías mensuales en Demo
+    dailyConsultsLimit: 15,           // 15 asesorías diarias en cuenta gratuita registrada
+    monthlyConsultsLimit: 60,         // 60 asesorías mensuales en cuenta gratuita
+    dailyVoiceLimit: 4,               // 4 notas de voz / respuestas habladas al día
+    monthlyVoiceLimit: 15,            // 15 notas de voz al mes en cuenta gratuita
     monthlyTokensLimit: 999999999,
-    monthlyImagesLimit: 1,            // 1 render de prueba gratuito (con marca de agua)
+    monthlyImagesLimit: 1,            // 1 render de prueba gratuito (con marca de agua discreta futuraia)
   },
   pilot: {
-    dailyConsultsLimit: 30,           // 30 asesorías diarias
-    monthlyConsultsLimit: 180,        // 180 asesorías mensuales
+    dailyConsultsLimit: 50,           // 50 asesorías diarias
+    monthlyConsultsLimit: 250,        // 250 asesorías mensuales
+    dailyVoiceLimit: 25,              // 25 notas de voz / respuestas habladas al día
+    monthlyVoiceLimit: 180,           // 180 notas de voz al mes
     monthlyTokensLimit: 999999999,
     monthlyImagesLimit: 25,           // 25 Renders de diseño maestro
   },
   pro: {
-    dailyConsultsLimit: 100,          // 100 asesorías diarias
-    monthlyConsultsLimit: 700,        // 700 asesorías mensuales
+    dailyConsultsLimit: 150,          // 150 asesorías diarias
+    monthlyConsultsLimit: 800,        // 800 asesorías mensuales
+    dailyVoiceLimit: 80,              // 80 notas de voz / respuestas habladas al día
+    monthlyVoiceLimit: 600,           // 600 notas de voz al mes
     monthlyTokensLimit: 999999999,
     monthlyImagesLimit: 70,           // 70 Renders de diseño maestro
   },
   agency: {
-    dailyConsultsLimit: 300,          // 300 asesorías diarias
+    dailyConsultsLimit: 400,          // 400 asesorías diarias
     monthlyConsultsLimit: 2500,       // 2.500 asesorías mensuales
+    dailyVoiceLimit: 250,             // 250 notas de voz al día
+    monthlyVoiceLimit: 2000,          // 2.000 notas de voz al mes
     monthlyTokensLimit: 999999999,
     monthlyImagesLimit: 150,          // 150 Renders de diseño maestro
   }
@@ -234,6 +246,10 @@ export async function getUserConsumption(userId: string, isPremium: boolean): Pr
     dailyConsultsLimit: activeLimits.dailyConsultsLimit,
     monthlyConsultsUsed: 0,
     monthlyConsultsLimit: activeLimits.monthlyConsultsLimit,
+    dailyVoiceUsed: 0,
+    dailyVoiceLimit: activeLimits.dailyVoiceLimit,
+    monthlyVoiceUsed: 0,
+    monthlyVoiceLimit: activeLimits.monthlyVoiceLimit,
     monthlyTokensUsed: 0,
     monthlyTokensLimit: activeLimits.monthlyTokensLimit,
     monthlyImagesUsed: 0,
@@ -250,18 +266,23 @@ export async function getUserConsumption(userId: string, isPremium: boolean): Pr
   // Sync limits to match membership tier changes dynamically, preserving custom or booster limits
   cons.dailyConsultsLimit = activeLimits.dailyConsultsLimit;
   cons.monthlyConsultsLimit = activeLimits.monthlyConsultsLimit;
+  cons.dailyVoiceLimit = activeLimits.dailyVoiceLimit;
+  cons.monthlyVoiceLimit = activeLimits.monthlyVoiceLimit;
   cons.monthlyTokensLimit = activeLimits.monthlyTokensLimit;
   cons.monthlyImagesLimit = userData.apiConsumption?.monthlyImagesLimit !== undefined
     ? userData.apiConsumption.monthlyImagesLimit
     : activeLimits.monthlyImagesLimit;
 
-  // Initialize monthly consult properties if they don't exist
+  // Initialize monthly / voice properties if they don't exist
   if (cons.monthlyConsultsUsed === undefined) cons.monthlyConsultsUsed = 0;
   if (cons.monthlyConsultsLimit === undefined) cons.monthlyConsultsLimit = activeLimits.monthlyConsultsLimit;
+  if (cons.dailyVoiceUsed === undefined) cons.dailyVoiceUsed = 0;
+  if (cons.monthlyVoiceUsed === undefined) cons.monthlyVoiceUsed = 0;
 
   // Check if daily reset is needed
   if (cons.lastResetDate !== todayStr) {
     cons.dailyConsultsUsed = 0;
+    cons.dailyVoiceUsed = 0;
     cons.lastResetDate = todayStr;
   }
 
@@ -274,7 +295,7 @@ export async function getUserConsumption(userId: string, isPremium: boolean): Pr
 export async function assertHasQuota(
   userId: string, 
   isPremium: boolean, 
-  actionType: 'consult' | 'image' | 'correction' | 'strategy',
+  actionType: 'consult' | 'image' | 'correction' | 'strategy' | 'voice',
   userEmail?: string,
   requiredUnits: number = 1
 ): Promise<boolean> {
@@ -287,13 +308,24 @@ export async function assertHasQuota(
     console.log(`[QUOTA CHECK] User: ${userId}, Action: ${actionType} (${cost} cuotas), Used: Images:${cons.monthlyImagesUsed}/${cons.monthlyImagesLimit}`);
     
     if (actionType === 'consult' || actionType === 'strategy') {
-      const dailyLimit = cons.dailyConsultsLimit ?? 5;
-      const monthlyLimit = cons.monthlyConsultsLimit ?? 15;
+      const dailyLimit = cons.dailyConsultsLimit ?? 15;
+      const monthlyLimit = cons.monthlyConsultsLimit ?? 60;
       if ((cons.dailyConsultsUsed || 0) >= dailyLimit) {
-        throw new Error(`CONSULT_QUOTA_EXHAUSTED: Alcanzaste tu límite diario de ${dailyLimit} asesorías SPE. Adquiere un Pack de Fichas sin vencimiento o espera al reinicio de mañana.`);
+        throw new Error(`CONSULT_QUOTA_EXHAUSTED: Alcanzaste tu límite diario de ${dailyLimit} asesorías SPE. Activa tu Membresía Pilot ($10) o espera al reinicio de mañana.`);
       }
       if ((cons.monthlyConsultsUsed || 0) >= monthlyLimit) {
-        throw new Error(`CONSULT_QUOTA_EXHAUSTED: Alcanzaste tu límite mensual de ${monthlyLimit} asesorías SPE. Adquiere un Pack de Fichas sin vencimiento para continuar.`);
+        throw new Error(`CONSULT_QUOTA_EXHAUSTED: Alcanzaste tu límite mensual de ${monthlyLimit} asesorías SPE. Activa Pilot, Pro o Agency para ampliar tu cuota.`);
+      }
+    }
+
+    if (actionType === 'voice') {
+      const dailyVoiceLimit = cons.dailyVoiceLimit ?? 4;
+      const monthlyVoiceLimit = cons.monthlyVoiceLimit ?? 15;
+      if ((cons.dailyVoiceUsed || 0) >= dailyVoiceLimit) {
+        throw new Error(`VOICE_QUOTA_EXHAUSTED: Alcanzaste tu tope diario de ${dailyVoiceLimit} notas de voz con IA. Puedes seguir leyendo en texto o activar Pilot ($10) para tener 25 audios diarios.`);
+      }
+      if ((cons.monthlyVoiceUsed || 0) >= monthlyVoiceLimit) {
+        throw new Error(`VOICE_QUOTA_EXHAUSTED: Alcanzaste tu límite mensual de ${monthlyVoiceLimit} notas de voz con IA. Activa una membresía para ampliar tu capacidad.`);
       }
     }
 
@@ -338,7 +370,7 @@ export async function adminAdjustUserQuotas(
 export async function trackActionConsumption(
   userId: string, 
   isPremium: boolean, 
-  actionType: 'consult' | 'image' | 'correction' | 'strategy' | 'ignition_brand',
+  actionType: 'consult' | 'image' | 'correction' | 'strategy' | 'ignition_brand' | 'voice',
   count?: number
 ) {
   try {
@@ -374,6 +406,10 @@ export async function trackActionConsumption(
       cons.dailyConsultsUsed += 1;
       cons.monthlyConsultsUsed = (cons.monthlyConsultsUsed || 0) + 1;
       cons.monthlyTokensUsed += 3500;
+    } else if (actionType === 'voice') {
+      cons.dailyVoiceUsed = (cons.dailyVoiceUsed || 0) + 1;
+      cons.monthlyVoiceUsed = (cons.monthlyVoiceUsed || 0) + 1;
+      cons.monthlyTokensUsed += 900;
     }
 
     await updateDoc(docRef, {

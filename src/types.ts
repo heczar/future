@@ -99,6 +99,10 @@ export interface UserProfile {
     dailyConsultsLimit: number;
     monthlyConsultsUsed?: number;
     monthlyConsultsLimit?: number;
+    dailyVoiceUsed?: number;
+    dailyVoiceLimit?: number;
+    monthlyVoiceUsed?: number;
+    monthlyVoiceLimit?: number;
     monthlyTokensUsed: number;
     monthlyTokensLimit: number;
     monthlyImagesUsed: number;

@@ -669,7 +669,7 @@ export async function callMultiProviderLlm(options: {
     openAiMessages.push({ role: 'user', content: 'Hola Asesor' });
   }
 
-  // 1. Try Gemini 2.5 Flash (with smart auto-retry if rate-limited)
+  // 1. Try Gemini 4 Hydrogen -> Gemini 3.8 Flash -> fallback 2.5-flash (with smart auto-retry)
   try {
     const client = getAiClient(customGeminiKey);
     const geminiHistory = (messages || []).map(m => ({
@@ -679,47 +679,31 @@ export async function callMultiProviderLlm(options: {
     const contents = sanitizeGeminiContents(geminiHistory, userPrompt || "");
 
     let geminiResponse: any = null;
-    const baseConfig: any = {
-      systemInstruction: systemPrompt || undefined,
-      thinkingConfig: { thinkingBudget: 0 },
-      temperature: temperature || 0.4
-    };
+    const geminiCandidateModels = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-2.5-flash"];
+    let lastGeminiErr: any = null;
 
-    try {
-      geminiResponse = await client.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents,
-        config: baseConfig
-      });
-    } catch (firstErr: any) {
-      const errStr = String(firstErr?.message || "").toLowerCase();
-      if (errStr.includes("429") || errStr.includes("quota") || errStr.includes("rate") || errStr.includes("resource_exhausted") || errStr.includes("503") || errStr.includes("unavailable")) {
-        console.log("[FUTURA LLM ENGINE] Gemini 2.5 con límite de cuota, probando con gemini-2.0-flash y gemini-1.5-flash...");
-        const backupGeminiModels = ["gemini-2.0-flash", "gemini-1.5-flash"];
-        for (const bModel of backupGeminiModels) {
-          try {
-            geminiResponse = await client.models.generateContent({
-              model: bModel,
-              contents,
-              config: {
-                systemInstruction: systemPrompt || undefined,
-                temperature: temperature || 0.4
-              }
-            });
-            if (geminiResponse && geminiResponse.text && geminiResponse.text.trim()) {
-              console.log(`[FUTURA LLM ENGINE] Generado exitosamente con ${bModel}`);
-              break;
-            }
-          } catch (bErr: any) {
-            console.warn(`[FUTURA LLM ENGINE] Modelo ${bModel} falló:`, bErr?.message || bErr);
+    for (const gModel of geminiCandidateModels) {
+      try {
+        geminiResponse = await client.models.generateContent({
+          model: gModel,
+          contents,
+          config: {
+            systemInstruction: systemPrompt || undefined,
+            temperature: temperature || 0.4
           }
+        });
+        if (geminiResponse && geminiResponse.text && geminiResponse.text.trim()) {
+          console.log(`[FUTURA LLM ENGINE] Generado exitosamente con ${gModel}`);
+          break;
         }
-        if (!geminiResponse || !geminiResponse.text) {
-          throw firstErr;
-        }
-      } else {
-        throw firstErr;
+      } catch (gErr: any) {
+        lastGeminiErr = gErr;
+        console.warn(`[FUTURA LLM ENGINE] Modelo ${gModel} falló:`, gErr?.message || gErr);
       }
+    }
+
+    if (!geminiResponse || !geminiResponse.text) {
+      if (lastGeminiErr) throw lastGeminiErr;
     }
 
     if (geminiResponse && geminiResponse.text && geminiResponse.text.trim()) {

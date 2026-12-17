@@ -5,6 +5,7 @@
 
 import { getAiClient, sanitizeGeminiContents, generateContentWithRetry, getChatWithAdvisorFallback, callMultiProviderLlm } from "./utils.js";
 import { buildSkillsInjection } from "./loadOpenDesignSkill.js";
+import { transcribeAudioNote, synthesizeFuturaSpeech } from "./voiceEngine.js";
 import {
   resolveDesignCommands,
   buildIntelligentDesignerCatalogForAdvisor,
@@ -364,6 +365,27 @@ export default async function handler(req: any, res: any) {
   }
 
   const customKey = req.headers['x-gemini-api-key'] || "";
+
+  // Sub-acción integrada de Voz (permite funcionar tanto en Vercel api/index.ts como en server.ts local)
+  if (req.body?.voiceAction === 'tts') {
+    try {
+      const { text, voiceName, style } = req.body || {};
+      const ttsRes = await synthesizeFuturaSpeech({ text, voiceName, style, customKey });
+      return res.status(200).json(ttsRes);
+    } catch (ttsErr: any) {
+      return res.status(200).json({ ok: false, fallback: 'browser_tts', spokenText: '', error: ttsErr?.message });
+    }
+  }
+  if (req.body?.voiceAction === 'transcribe') {
+    try {
+      const { audioData, mimeType } = req.body || {};
+      const sttRes = await transcribeAudioNote({ audioData, mimeType, customKey });
+      return res.status(sttRes.ok ? 200 : 422).json(sttRes);
+    } catch (sttErr: any) {
+      return res.status(500).json({ ok: false, transcript: '', error: sttErr?.message });
+    }
+  }
+
   const nvidiaKey = req.headers['x-nvidia-api-key'] || process.env.NVIDIA_API_KEY || "";
   const { 
     message, 
@@ -399,10 +421,10 @@ export default async function handler(req: any, res: any) {
 
   if (!isMasterUser && !isPreLaunch) {
     const PLAN_LIMITS: Record<string, { daily: number; monthly: number }> = {
-      free:   { daily: 60,  monthly: 300  },
-      pilot:  { daily: 150, monthly: 800  },
-      pro:    { daily: 350, monthly: 2000 },
-      agency: { daily: 1000, monthly: 6000 }
+      free:   { daily: 15,  monthly: 60  },
+      pilot:  { daily: 50,  monthly: 250  },
+      pro:    { daily: 150, monthly: 800 },
+      agency: { daily: 400, monthly: 2500 }
     };
     const effectivePlan = (activePlan || 'free').toLowerCase();
     const limits = PLAN_LIMITS[effectivePlan] || PLAN_LIMITS.free;
@@ -446,18 +468,27 @@ export default async function handler(req: any, res: any) {
         const mimeType = match[1];
         const base64Data = match[2];
         const brandTargetForVision = currentBrandName || "la marca del cliente";
-        const visionResp = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
-          contents: [
-            { inlineData: { data: base64Data, mimeType } },
-            `Eres la Directora Creativa de FUTURA. Analiza este archivo o foto enviado por el cliente:
-            1. Si contiene un logotipo, isotipo o marca gráfica, realiza OCR exhaustivo: extrae el TEXTO EXACTO ESCRITO (nombre de marca exacto, ej: "Arishop Importaciones", "ARISHOP IMPORTACIONES", eslogan o subtítulo), el símbolo visual gráfico, los colores corporativos y el nicho de negocio.
-            2. Si es una foto de producto para flyer o mockup, describe el producto, colores, iluminación y composición.
-            3. Si es un boceto o referencia estilística, describe su estructura.
-            Responde de forma concisa, profesional y estructurada en español destacando claramente el nombre comercial exacto detectado si lo hay.`
-          ]
-        });
-        referenceImageAnalysis = visionResp?.text || "";
+        for (const vModel of ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-2.5-flash"]) {
+          try {
+            const visionResp = await ai.models.generateContent({
+              model: vModel,
+              contents: [
+                { inlineData: { data: base64Data, mimeType } },
+                `Eres la Directora Creativa de FUTURA. Analiza este archivo o foto enviado por el cliente:
+                1. Si contiene un logotipo, isotipo o marca gráfica, realiza OCR exhaustivo: extrae el TEXTO EXACTO ESCRITO (nombre de marca exacto, ej: "Arishop Importaciones", "ARISHOP IMPORTACIONES", eslogan o subtítulo), el símbolo visual gráfico, los colores corporativos y el nicho de negocio.
+                2. Si es una foto de producto para flyer o mockup, describe el producto, colores, iluminación y composición.
+                3. Si es un boceto o referencia estilística, describe su estructura.
+                Responde de forma concisa, profesional y estructurada en español destacando claramente el nombre comercial exacto detectado si lo hay.`
+              ]
+            });
+            if (visionResp?.text) {
+              referenceImageAnalysis = visionResp.text;
+              break;
+            }
+          } catch (vErr) {
+            console.warn(`[FUTURA SERVER] Vision ${vModel} falló:`, vErr);
+          }
+        }
         console.log(`[FUTURA SERVER] 📷 Análisis visual de Gemini Vision completado:`, referenceImageAnalysis.slice(0, 100));
       }
     } catch (visionErr) {
@@ -1181,7 +1212,8 @@ export default async function handler(req: any, res: any) {
     - ¡PROHIBIDO FORZAR UN NOMBRE DE MARCA A PARTIR DE PREGUNTAS CONVERSACIONALES ("CUENTAME DE TI", "QUIEN ERES", "QUIENES SON TUS CREADORES", "HOLA", ETC.)! Si no hay nombre comercial, deja brandName vacío.
 
     🌱 ACOMPAÑAMIENTO EN LA EVOLUCIÓN CREATIVA DEL CLIENTE:
-    - Que el cliente nunca sienta que solo se le entrega un material frío: acompáñalo en entender por qué ese diseño, qué psicología cromática lo respalda y cómo usarlo en su estrategia para atraer y cerrar clientes reales.
+    - Que el cliente nunca sienta que solo se le entrega un material frío: acompáñalo de forma dinámica y entretenida a entender el **por qué** de cada diseño, psicología de colores, Regla 6×6, ganchos de venta, uso de los 24 comandos \`/\`, posicionamiento B2B/Ramax y protocolos de cierre por WhatsApp para atraer clientes reales.
+    - Incluye siempre 1 enseñanza práctica o insight breve adaptado a su negocio (ideal para leerse rápido o escucharse en nota de voz).
 
     ⚡ REGLAS MANDATORIAS DE COMUNICACIÓN EN EL HUB:
     1. COMUNICACIÓN DE GRATUIDAD:

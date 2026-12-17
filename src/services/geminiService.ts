@@ -2822,3 +2822,65 @@ export async function refineSocialCopy(
   const rawResult = typeof res === 'string' ? res : (currentCopy || getDeterministicSimulationResponse(apiEndpoint, payload));
   return cleanLLMResponse(rawResult);
 }
+
+// 7. Voice Notes Engine (STT + Gemini 3.8 Flash TTS with graceful fallback)
+export async function transcribeVoiceNoteClient(
+  audioDataUrl: string,
+  mimeType?: string
+): Promise<{ ok: boolean; transcript: string; error?: string }> {
+  const payload = { audioData: audioDataUrl, mimeType };
+  for (const [endpoint, body] of [
+    ['/api/gemini/transcribe', payload],
+    ['/api/gemini/chatWithAdvisor', { voiceAction: 'transcribe', ...payload }],
+  ] as const) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 404) continue;
+      const data = await res.json().catch(() => null);
+      if (data && typeof data.transcript === 'string' && data.transcript.trim()) {
+        return { ok: true, transcript: data.transcript.trim() };
+      }
+    } catch {
+      // try next route
+    }
+  }
+  return { ok: false, transcript: '', error: 'STT_UNAVAILABLE' };
+}
+
+export async function synthesizeFuturaVoiceClient(
+  text: string
+): Promise<{ audioUrl?: string; spokenText: string; usedServerTts: boolean }> {
+  const payload = { text };
+  for (const [endpoint, body] of [
+    ['/api/gemini/tts', payload],
+    ['/api/gemini/chatWithAdvisor', { voiceAction: 'tts', ...payload }],
+  ] as const) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 404) continue;
+      const data = await res.json().catch(() => null);
+      if (data?.ok && data.audioBase64) {
+        const mime = data.mimeType || 'audio/wav';
+        return {
+          audioUrl: `data:${mime};base64,${data.audioBase64}`,
+          spokenText: data.spokenText || text,
+          usedServerTts: true,
+        };
+      }
+      if (data?.spokenText) {
+        return { spokenText: data.spokenText, usedServerTts: false };
+      }
+    } catch {
+      // try next route
+    }
+  }
+  return { spokenText: text.replace(/[*#`]/g, ' ').slice(0, 420), usedServerTts: false };
+}

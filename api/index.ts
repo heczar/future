@@ -6,6 +6,7 @@ import generateCreativeImageHandler from "./_gemini/generateCreativeImage.js";
 import generateSocialCopyHandler from "./_gemini/generateSocialCopy.js";
 import refineSocialCopyHandler from "./_gemini/refineSocialCopy.js";
 import iconifySearchHandler from "./_gemini/iconifySearch.js";
+import { transcribeAudioNote, synthesizeFuturaSpeech } from "./_gemini/voiceEngine.js";
 import devAgentHandler from "./_admin/devAgent.js";
 import supportTicketsHandler from "./_support/tickets.js";
 import inferenceLogsHandler from "./_admin/inferenceLogs.js";
@@ -551,6 +552,30 @@ app.post("/api/auth/verify-turnstile", async (req, res) => {
     });
   }
   return res.status(200).json({ ok: true, configured: result.configured });
+});
+
+app.post("/api/gemini/tts", async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  try {
+    const customKey = (req.headers["x-gemini-api-key"] || "").toString();
+    const { text, voiceName, style } = req.body || {};
+    const result = await synthesizeFuturaSpeech({ text, voiceName, style, customKey });
+    return res.status(200).json(result);
+  } catch (err: any) {
+    return res.status(200).json({ ok: false, fallback: "browser_tts", spokenText: "", error: err?.message });
+  }
+});
+
+app.post("/api/gemini/transcribe", async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  try {
+    const customKey = (req.headers["x-gemini-api-key"] || "").toString();
+    const { audioData, mimeType } = req.body || {};
+    const result = await transcribeAudioNote({ audioData, mimeType, customKey });
+    return res.status(result.ok ? 200 : 422).json(result);
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, transcript: "", error: err?.message });
+  }
 });
 
 app.get("/api/ramax/status", handleRamaxStatus);

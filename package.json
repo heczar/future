@@ -14,7 +14,7 @@
     "gate": "tsc --noEmit && node --test tests/contracts.test.mjs && npm run build"
   },
   "dependencies": {
-    "@google/genai": "^1.29.0",
+    "@google/genai": "^3.11.1",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.1.14",
     "@types/nodemailer": "^8.0.2",

@@ -48,7 +48,10 @@ import {
   UploadCloud,
   ShieldCheck,
   Mic,
-  LogIn
+  LogIn,
+  Volume2,
+  VolumeX,
+  Square
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
@@ -61,11 +64,14 @@ import {
   chatWithAdvisor,
   extractColorsFromPrompt,
   analyzePhotoQuality,
-  generateAdvancedDynamicSVG
+  generateAdvancedDynamicSVG,
+  transcribeVoiceNoteClient,
+  synthesizeFuturaVoiceClient
 } from '../services/geminiService';
 import { vectorizeImageToSvg, downloadSvgFile } from '../lib/svgVectorizer';
 import { compressImage, safeDownloadImage } from '../lib/imageUtils';
-import { trackActionConsumption, assertHasQuota } from '../services/consumptionTracker';
+import { trackActionConsumption, assertHasQuota, getLimits } from '../services/consumptionTracker';
+import { VoiceNoteBubble, VoiceAudioSource } from './VoiceNoteBubble';
 import StudioBrandSelector from './StudioBrandSelector';
 import BrandMigrationModal from './BrandMigrationModal';
 import BrandRequirementsDock, { BrandRequirementsData } from './BrandRequirementsDock';
@@ -519,6 +525,10 @@ export interface StudioMessage {
   isQuotaWarning?: boolean;
   activePalettePreview?: Array<{ hex: string; name: string }>;
   tokenValidationRequest?: TokenValidationRequest;
+  audioUrl?: string;
+  audioDurationSec?: number;
+  spokenText?: string;
+  isVoiceNote?: boolean;
 }
 
 export interface SavedChatSession {
@@ -650,12 +660,55 @@ export default function FuturaGeminiStudio({
   });
   const [currentSessionId, setCurrentSessionId] = useState<string>(() => `session_${Date.now()}`);
 
-  // Speech-to-text dictation (Gemini Mic capability)
+  // Speech & WhatsApp-style Voice Notes Engine (MediaRecorder + Gemini STT/TTS + Quota)
   const [isListening, setIsListening] = useState(false);
-  const handleMicClick = () => {
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [voiceRecordSeconds, setVoiceRecordSeconds] = useState(0);
+  const [isTranscribingVoice, setIsTranscribingVoice] = useState(false);
+  const [voiceAutoEnabled, setVoiceAutoEnabled] = useState(false);
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordStartTimeRef = useRef<number>(0);
+  const voiceAudioCacheRef = useRef<Map<string, VoiceAudioSource>>(new Map());
+  const guestSessionConsultsRef = useRef<number>(0);
+
+  const activeTierKey = (profile?.activePlan || (profile?.isPremium ? 'pro' : 'free')).toLowerCase() as 'free' | 'pilot' | 'pro' | 'agency';
+  const activeTierLimits = getLimits(activeTierKey);
+  const dailyConsultsUsed = profile?.apiConsumption?.dailyConsultsUsed ?? 0;
+  const dailyConsultsLimit = profile?.apiConsumption?.dailyConsultsLimit ?? activeTierLimits.dailyConsultsLimit;
+  const dailyVoiceUsed = profile?.apiConsumption?.dailyVoiceUsed ?? 0;
+  const dailyVoiceLimit = profile?.apiConsumption?.dailyVoiceLimit ?? activeTierLimits.dailyVoiceLimit;
+
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  const stopRecordingMediaTracks = () => {
+    if (recordTimerRef.current) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    setIsRecordingVoice(false);
+    setVoiceRecordSeconds(0);
+  };
+
+  const handleLegacyBrowserDictation = () => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert('Tu navegador no soporta dictado directo por voz. Puedes escribir en la barra.');
+      triggerToast('Activa el permiso de micrófono para grabar notas de voz o escribe tu mensaje.');
       return;
     }
     try {
@@ -669,13 +722,194 @@ export default function FuturaGeminiStudio({
       recognition.onresult = (event: any) => {
         const transcript = event.results[0]?.[0]?.transcript;
         if (transcript) {
-          setInputText(prev => prev ? `${prev} ${transcript}` : transcript);
+          setInputText((prev) => (prev ? `${prev} ${transcript}` : transcript));
         }
       };
       recognition.start();
     } catch {
       setIsListening(false);
     }
+  };
+
+  const handleCancelVoiceRecording = () => {
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.onstop = null;
+        mediaRecorderRef.current.stop();
+      }
+    } catch {}
+    voiceChunksRef.current = [];
+    stopRecordingMediaTracks();
+  };
+
+  const handleStartVoiceRecording = async () => {
+    if (isRecordingVoice || isTranscribingVoice || isGenerating || isChatThinking) return;
+
+    if (isGuest && !isMaster) {
+      const regMsg = buildRegistrationRequiredMsg('Notas de Voz con FUTURA', activeBrand?.name || pendingBrandName || 'tu marca');
+      setMessages((prev) => [...prev, regMsg]);
+      return;
+    }
+
+    if (!isMaster && auth.currentUser?.uid) {
+      try {
+        await assertHasQuota(auth.currentUser.uid, Boolean(profile?.isPremium), 'voice', userEmail);
+      } catch (qErr: any) {
+        triggerToast(qErr?.message || 'Alcanzaste tu cuota de notas de voz de hoy.');
+        const quotaNotice = buildMembershipRequiredMsg('Notas de Voz con IA', activeBrand?.name || 'tu marca', Boolean(profile?.trialUsed));
+        setMessages((prev) => [...prev, quotaNotice]);
+        return;
+      }
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      handleLegacyBrowserDictation();
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      voiceChunksRef.current = [];
+
+      const candidateTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+      const chosenMime = candidateTypes.find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+      const recorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          voiceChunksRef.current.push(ev.data);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recordStartTimeRef.current = Date.now();
+      setVoiceRecordSeconds(0);
+      setIsRecordingVoice(true);
+
+      recordTimerRef.current = window.setInterval(() => {
+        const secs = Math.floor((Date.now() - recordStartTimeRef.current) / 1000);
+        setVoiceRecordSeconds(secs);
+        if (secs >= 45) {
+          handleStopAndSendVoiceNote();
+        }
+      }, 250);
+
+      recorder.start(250);
+    } catch {
+      stopRecordingMediaTracks();
+      handleLegacyBrowserDictation();
+    }
+  };
+
+  const handleStopAndSendVoiceNote = () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || recorder.state === 'inactive') {
+      stopRecordingMediaTracks();
+      return;
+    }
+
+    const durationSec = Math.max(1, Math.round((Date.now() - recordStartTimeRef.current) / 1000));
+    const mimeType = recorder.mimeType || 'audio/webm';
+
+    recorder.onstop = async () => {
+      const blobs = [...voiceChunksRef.current];
+      voiceChunksRef.current = [];
+      stopRecordingMediaTracks();
+
+      const audioBlob = new Blob(blobs, { type: mimeType });
+      if (audioBlob.size < 400) {
+        triggerToast('La nota de voz fue muy corta. Intenta hablar al menos 1 segundo.');
+        return;
+      }
+
+      const audioDataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(audioBlob);
+      });
+
+      if (!audioDataUrl) {
+        triggerToast('No se pudo procesar el audio grabado.');
+        return;
+      }
+
+      setIsTranscribingVoice(true);
+      try {
+        const stt = await transcribeVoiceNoteClient(audioDataUrl, mimeType);
+        if (!stt.ok || !stt.transcript) {
+          triggerToast('No pude entender el audio con claridad. Intenta hablar más cerca o escríbelo.');
+          return;
+        }
+        if (!isMaster && auth.currentUser?.uid) {
+          const trackVoice = await trackActionConsumption(auth.currentUser.uid, Boolean(profile?.isPremium), 'voice');
+          if (trackVoice?.cons) {
+            onUpdateProfile({ ...profile, apiConsumption: trackVoice.cons });
+          }
+        }
+        setVoiceAutoEnabled(true);
+        await handleSendMessage(stt.transcript, undefined, {
+          audioUrl: audioDataUrl,
+          durationSec,
+        });
+      } finally {
+        setIsTranscribingVoice(false);
+      }
+    };
+
+    try {
+      recorder.stop();
+    } catch {
+      stopRecordingMediaTracks();
+    }
+  };
+
+  const requestAssistantVoiceAudio = async (messageId: string, rawText: string): Promise<VoiceAudioSource | null> => {
+    const cached = voiceAudioCacheRef.current.get(messageId);
+    if (cached) return cached;
+
+    if (isGuest && !isMaster) {
+      const regMsg = buildRegistrationRequiredMsg('Escuchar respuestas de FUTURA con Voz IA', activeBrand?.name || 'tu marca');
+      setMessages((prev) => [...prev, regMsg]);
+      return null;
+    }
+
+    if (!isMaster && auth.currentUser?.uid) {
+      try {
+        await assertHasQuota(auth.currentUser.uid, Boolean(profile?.isPremium), 'voice', userEmail);
+      } catch (qErr: any) {
+        triggerToast(qErr?.message || 'Alcanzaste tu cuota de audios de hoy.');
+        // Incluso al agotar cuota de servidor, no dejamos mudo: permitimos voz local del navegador
+        return {
+          spokenText: cleanFuturaText(rawText).slice(0, 320),
+        };
+      }
+    }
+
+    const ttsRes = await synthesizeFuturaVoiceClient(rawText);
+    const source: VoiceAudioSource = {
+      audioUrl: ttsRes.audioUrl,
+      spokenText: ttsRes.spokenText,
+    };
+    voiceAudioCacheRef.current.set(messageId, source);
+
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId
+          ? { ...m, audioUrl: ttsRes.audioUrl || m.audioUrl, spokenText: ttsRes.spokenText }
+          : m
+      )
+    );
+
+    if (ttsRes.usedServerTts && !isMaster && auth.currentUser?.uid) {
+      const tracked = await trackActionConsumption(auth.currentUser.uid, Boolean(profile?.isPremium), 'voice');
+      if (tracked?.cons) {
+        onUpdateProfile({ ...profile, apiConsumption: tracked.cons });
+      }
+    }
+
+    return source;
   };
 
   // Event listener to reset to clean new conversation from sidebar or header
@@ -3006,7 +3240,11 @@ export default function FuturaGeminiStudio({
   };
 
   // Main message sender
-  const handleSendMessage = async (textToSend?: string, attachmentOverride?: string | null) => {
+  const handleSendMessage = async (
+    textToSend?: string,
+    attachmentOverride?: string | null,
+    voiceMeta?: { audioUrl: string; durationSec: number }
+  ) => {
     const rawUserInput = (textToSend !== undefined ? textToSend : inputText).trim();
     const currentAttachment = attachmentOverride !== undefined ? attachmentOverride : attachedImage;
 
@@ -3092,12 +3330,41 @@ export default function FuturaGeminiStudio({
       role: 'user',
       text: text || '(Imagen adjuntada como referencia)',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      attachedImage: currentAttachment
+      attachedImage: currentAttachment,
+      audioUrl: voiceMeta?.audioUrl,
+      audioDurationSec: voiceMeta?.durationSec,
+      isVoiceNote: Boolean(voiceMeta?.audioUrl)
     };
 
     const newHistory = [...messages, userMessage];
     setMessages(newHistory);
     saveCurrentSession(newHistory);
+
+    // Enforcement real de cuota de chat/asesoría (igual que aplicaciones grandes)
+    if (isGuest && !isMaster) {
+      guestSessionConsultsRef.current += 1;
+      if (guestSessionConsultsRef.current > 3) {
+        const guestCapMsg = buildRegistrationRequiredMsg('Seguir conversando con FUTURA y desbloquear tu diseño', activeBrand?.name || pendingBrandName || 'tu marca');
+        setMessages((prev) => [...prev, guestCapMsg]);
+        return;
+      }
+    } else if (!isMaster && auth.currentUser?.uid) {
+      try {
+        await assertHasQuota(auth.currentUser.uid, Boolean(profile?.isPremium), 'consult', userEmail);
+      } catch (consultQuotaErr: any) {
+        const exhaustedMsg = buildMembershipRequiredMsg(
+          'Continuar asesorías estratégicas hoy',
+          activeBrand?.name || pendingBrandName || 'tu marca',
+          Boolean(profile?.trialUsed)
+        );
+        exhaustedMsg.text = cleanFuturaText(
+          `${consultQuotaErr?.message || 'Has alcanzado tu cuota de asesorías de cortesía.'}\n\n` +
+          `Puedes activar **Pilot ($10)**, **Pro ($22)** o **Agency ($45)** para ampliar de inmediato tu cuota diaria y mensual de consultas y notas de voz.`
+        );
+        setMessages((prev) => [...prev, exhaustedMsg]);
+        return;
+      }
+    }
 
     // ACTUALIZACIÓN INMEDIATA DE COLORES SI EL USUARIO LOS MENCIONA EN EL MENSAJE
     const initialColorsFromUser = extractColorsFromPrompt(text);
@@ -4041,8 +4308,9 @@ export default function FuturaGeminiStudio({
         !isGreetingOrSmallTalk(text) && 
         (hasConfirmedBrand || userMsgColors.length > 0 || (parsedReply?.isFullyUnderstood && briefingTarget === 'logos'));
 
+      const assistantMsgId = `asst_${Date.now()}`;
       const assistantMsg: StudioMessage = {
-        id: `asst_${Date.now()}`,
+        id: assistantMsgId,
         role: 'assistant',
         text: cleanText,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -4053,6 +4321,29 @@ export default function FuturaGeminiStudio({
       const finalMessages = [...newHistory, assistantMsg];
       setMessages(finalMessages);
       saveCurrentSession(finalMessages, brandToUse);
+
+      if (!isGuest && !isMaster && auth.currentUser?.uid) {
+        trackActionConsumption(auth.currentUser.uid, Boolean(profile?.isPremium), 'consult')
+          .then((tracked) => {
+            if (tracked?.cons) {
+              onUpdateProfile({ ...profile, apiConsumption: tracked.cons });
+            }
+          })
+          .catch(() => {});
+      }
+
+      if (voiceAutoEnabled && !isGuest) {
+        requestAssistantVoiceAudio(assistantMsgId, cleanText)
+          .then((src) => {
+            if (src?.audioUrl) {
+              try {
+                const autoAudio = new Audio(src.audioUrl);
+                autoAudio.play().catch(() => {});
+              } catch {}
+            }
+          })
+          .catch(() => {});
+      }
 
     } catch (err: any) {
       console.error("Advisor chat error:", err);
@@ -4193,6 +4484,28 @@ export default function FuturaGeminiStudio({
               <span className="cq-phone-only">Entrar</span>
             </button>
           )}
+
+          {/* Indicador compacto de Cuotas + Toggle de Voz IA */}
+          <div className="cq-tablet-only flex items-center gap-1 px-2 h-8 sm:h-9 rounded-full bg-white/[0.04] border border-white/10 text-[9.5px] font-mono text-slate-300 shrink-0 tabular-nums" title="Cuota diaria de asesorías y notas de voz">
+            <span>💬 {isMaster ? '∞' : isGuest ? `${Math.max(0, 3 - guestSessionConsultsRef.current)}/3` : `${dailyConsultsUsed}/${dailyConsultsLimit}`}</span>
+            <span className="text-slate-600">·</span>
+            <span>🎙️ {isMaster ? '∞' : isGuest ? '0' : `${dailyVoiceUsed}/${dailyVoiceLimit}`}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setVoiceAutoEnabled((v) => !v)}
+            className={cn(
+              "h-8 sm:h-9 px-2 rounded-full border font-mono text-[10px] font-bold uppercase transition-all cursor-pointer flex items-center gap-1 shrink-0 active:scale-95",
+              voiceAutoEnabled
+                ? "bg-cyan-500/20 border-cyan-400/60 text-cyan-200 shadow-sm shadow-cyan-500/20"
+                : "bg-white/5 hover:bg-white/10 border-white/10 text-slate-300 hover:text-white"
+            )}
+            title={voiceAutoEnabled ? "Voz automática activada · Clic para silenciar" : "Activar respuesta hablada automática de FUTURA"}
+          >
+            {voiceAutoEnabled ? <Volume2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" /> : <VolumeX className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+            <span className="cq-desktop-label">Voz</span>
+          </button>
 
           {/* Recargar Créditos Directo */}
           <button
@@ -4756,6 +5069,18 @@ export default function FuturaGeminiStudio({
                       </div>
                     )}
 
+                    {/* User Voice Note Bubble (WhatsApp style) */}
+                    {isUser && msg.audioUrl && (
+                      <div className="mb-1.5">
+                        <VoiceNoteBubble
+                          variant="user"
+                          audioUrl={msg.audioUrl}
+                          durationSec={msg.audioDurationSec}
+                          label="Tu nota de voz"
+                        />
+                      </div>
+                    )}
+
                     {/* Message Body Bubble */}
                     <div className={cn(
                       "rounded-2xl whitespace-pre-line border shadow-lg font-sans text-[0.94rem] sm:text-[0.97rem] leading-[1.7] [overflow-wrap:anywhere]",
@@ -4768,6 +5093,19 @@ export default function FuturaGeminiStudio({
                       <div className={cn(!isUser && "max-w-[76ch] [text-wrap:pretty]")}>
                         {cleanFuturaText(msg.text)}
                       </div>
+
+                      {/* FUTURA Voice Note Player (WhatsApp Play style inside response) */}
+                      {!isUser && !msg.isQuotaWarning && msg.text && msg.text.length > 15 && (
+                        <div className="mt-3.5 pt-3 border-t border-white/[0.07]">
+                          <VoiceNoteBubble
+                            variant="assistant"
+                            audioUrl={msg.audioUrl}
+                            durationSec={msg.audioDurationSec}
+                            label="Escuchar a FUTURA"
+                            onRequestAudio={() => requestAssistantVoiceAudio(msg.id, msg.text)}
+                          />
+                        </div>
+                      )}
 
                       {/* Ficha Técnica: Paleta de Colores en vivo dentro del mensaje */}
                       {msg.activePalettePreview && msg.activePalettePreview.length > 0 && (
@@ -5927,67 +6265,102 @@ export default function FuturaGeminiStudio({
                   <Plus className="w-5 h-5 text-cyan-400" />
                 </button>
 
-                {/* Textarea */}
-                <textarea
-                  ref={textareaRef}
-                  value={inputText}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    setInputText(nextVal);
-                    const slashMatch = nextVal.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
-                    setSlashFilterQuery(slashMatch ? slashMatch[1] : null);
-                    e.target.style.height = 'auto';
-                    e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape' && slashFilterQuery !== null) {
-                      setSlashFilterQuery(null);
-                      return;
-                    }
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }
-                  }}
-                  placeholder="Escribe / para comandos (/infographic, /keepproduct...) o describe tu diseño..."
-                  className="flex-1 bg-transparent border-none text-white text-sm sm:text-[0.95rem] focus:ring-0 outline-none resize-none max-h-36 min-h-[28px] py-1.5 px-1.5 sm:px-2.5 leading-relaxed placeholder:text-slate-500 font-sans"
-                  rows={1}
-                />
+                {/* Voice Recording Bar OR Textarea */}
+                {isRecordingVoice ? (
+                  <div className="flex-1 flex items-center justify-between gap-2 px-2 py-1">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping shrink-0" />
+                      <span className="text-xs sm:text-sm font-mono font-bold text-rose-300 tabular-nums shrink-0">
+                        0:{voiceRecordSeconds.toString().padStart(2, '0')}
+                      </span>
+                      <span className="text-xs font-sans text-slate-300 truncate">
+                        Grabando nota de voz (máx 45s)...
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCancelVoiceRecording}
+                        className="px-2.5 py-1.5 rounded-full bg-white/5 hover:bg-rose-500/20 border border-white/10 text-slate-300 hover:text-rose-200 text-[11px] font-mono font-bold cursor-pointer transition-colors"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleStopAndSendVoiceNote}
+                        className="px-3 py-1.5 rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-110 text-black text-[11px] font-mono font-black flex items-center gap-1 cursor-pointer transition-all shadow-md"
+                      >
+                        <Square className="w-3 h-3 fill-current" />
+                        <span>Enviar Voz</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <textarea
+                      ref={textareaRef}
+                      value={inputText}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setInputText(nextVal);
+                        const slashMatch = nextVal.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
+                        setSlashFilterQuery(slashMatch ? slashMatch[1] : null);
+                        e.target.style.height = 'auto';
+                        e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape' && slashFilterQuery !== null) {
+                          setSlashFilterQuery(null);
+                          return;
+                        }
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSendMessage();
+                        }
+                      }}
+                      placeholder={isTranscribingVoice ? "Transcribiendo tu nota de voz..." : "Escribe / para comandos, habla con el micrófono o describe tu diseño..."}
+                      disabled={isTranscribingVoice}
+                      className="flex-1 bg-transparent border-none text-white text-sm sm:text-[0.95rem] focus:ring-0 outline-none resize-none max-h-36 min-h-[28px] py-1.5 px-1.5 sm:px-2.5 leading-relaxed placeholder:text-slate-500 font-sans disabled:opacity-60"
+                      rows={1}
+                    />
 
-                {/* Microphone button (Web Speech API) */}
-                <button
-                  type="button"
-                  onClick={handleMicClick}
-                  className={cn(
-                    "w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0",
-                    isListening 
-                      ? "bg-rose-500/30 text-rose-400 border border-rose-500/60 animate-pulse shadow-[0_0_15px_rgba(244,63,94,0.5)]" 
-                      : "text-slate-400 hover:text-white hover:bg-white/10"
-                  )}
-                  title={isListening ? "Escuchando voz..." : "Dictar por voz"}
-                >
-                  <Mic className="w-4 h-4" />
-                </button>
+                    {/* Microphone button (WhatsApp-style Voice Note + Browser Fallback) */}
+                    <button
+                      type="button"
+                      onClick={handleStartVoiceRecording}
+                      disabled={isTranscribingVoice || isGenerating || isChatThinking}
+                      className={cn(
+                        "w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0 disabled:opacity-40",
+                        isListening || isTranscribingVoice
+                          ? "bg-rose-500/30 text-rose-400 border border-rose-500/60 animate-pulse shadow-[0_0_15px_rgba(244,63,94,0.5)]"
+                          : "text-slate-300 hover:text-cyan-300 hover:bg-white/10"
+                      )}
+                      title="Grabar nota de voz para FUTURA"
+                    >
+                      {isTranscribingVoice ? <Loader2 className="w-4 h-4 animate-spin text-cyan-400" /> : <Mic className="w-4 h-4" />}
+                    </button>
 
-                {/* Send Button */}
-                <button
-                  type="button"
-                  onClick={() => handleSendMessage()}
-                  disabled={isGenerating || isChatThinking || (!inputText.trim() && !attachedImage)}
-                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-r from-brand-primary to-cyan-500 hover:from-brand-primary/90 hover:to-cyan-400 disabled:opacity-20 text-white flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-lg shadow-brand-primary/25 active:scale-95"
-                  title="Enviar mensaje"
-                >
-                  {(isGenerating || isChatThinking) ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                </button>
+                    {/* Send Button */}
+                    <button
+                      type="button"
+                      onClick={() => handleSendMessage()}
+                      disabled={isGenerating || isChatThinking || isTranscribingVoice || (!inputText.trim() && !attachedImage)}
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-r from-brand-primary to-cyan-500 hover:from-brand-primary/90 hover:to-cyan-400 disabled:opacity-20 text-white flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-lg shadow-brand-primary/25 active:scale-95"
+                      title="Enviar mensaje"
+                    >
+                      {(isGenerating || isChatThinking) ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                    </button>
+                  </>
+                )}
               </div>
 
               <div className="flex items-center justify-between text-[8.5px] font-mono text-slate-500 px-3 pt-0.5 gap-2 overflow-hidden">
-                <span className="truncate">FUTURA 2.5 Flash · Resultados sobre Estética</span>
-                <span className="shrink-0 hidden xs:inline">Enter para enviar</span>
+                <span className="truncate">FUTURA 4 · Voz & Diseño IA · Resultados sobre Estética</span>
+                <span className="shrink-0 hidden xs:inline">Enter para enviar · 🎙️ Nota de voz</span>
               </div>
             </div>
           </div>
